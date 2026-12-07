@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leechio</title>
+<style>
+  :root{color-scheme:dark;--bg:#121212;--panel:#1a1a1a;--line:#2a2a2a;--line2:#3a3a3a;--ink:#ededed;--mute:#8d8d8d;--acc:#e5a13a;--accInk:#1a1204;--ok:#5fcf8f;--bad:#ff7b7b}
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:48px 16px 40px}
+  main{width:min(600px,100%);margin:0 auto}
+  header{margin-bottom:28px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+  h1{font-size:22px;font-weight:650;margin:0;letter-spacing:-.2px}
+  header p{margin:4px 0 0;color:var(--mute);font-size:14px}
+  section{margin-bottom:30px}
+  h2{font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.9px;color:var(--mute);margin:0 0 4px}
+  .sub{color:var(--mute);font-size:13.5px;margin:0 0 14px}
+  label{display:block;font-size:13px;color:#cfcfcf;margin:14px 0 5px}
+  .hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+  input[type=text],input[type=password],input[type=number],input:not([type]){width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font:inherit;outline:none}
+  input:focus{border-color:var(--acc)}
+  input::placeholder{color:#666}
+  .field{position:relative}
+  .eye{position:absolute;right:6px;top:5px;background:none;border:0;color:var(--mute);cursor:pointer;padding:5px 8px;font-size:13px}
+  .eye:hover{color:var(--ink)}
+  .row{display:grid;grid-template-columns:1fr 120px;gap:12px;align-items:start}
+  .tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:6px}
+  .tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--mute);padding:8px 0;font:600 14px inherit;cursor:pointer}
+  .tabs button:hover{color:var(--ink)}
+  .tabs button.on{color:var(--ink);border-bottom-color:var(--acc)}
+  .del{display:none;margin-top:12px;background:none;border:0;color:var(--bad);font:600 13px inherit;cursor:pointer;padding:0}
+  .del:hover{text-decoration:underline}
+  .presets{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 12px;font-size:13px}
+  .presets button{background:none;border:0;color:var(--acc);padding:0;font:600 13px inherit;cursor:pointer}
+  .presets button:hover{text-decoration:underline}
+  .cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media(max-width:520px){.cats{grid-template-columns:1fr;} .row{grid-template-columns:1fr}}
+  .cat{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 12px;cursor:pointer;user-select:none}
+  .cat:hover{border-color:var(--line2)}
+  .cat input{position:absolute;opacity:0;pointer-events:none}
+  .cat .box{flex:none;width:16px;height:16px;border-radius:4px;border:1.5px solid #666;margin-top:3px;display:grid;place-items:center;font-size:11px;font-weight:700;color:transparent}
+  .cat.on{border-color:var(--acc)} .cat.on .box{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+  .cat b{display:block;font-size:14px;font-weight:600} .cat small{display:block;color:var(--mute);font-size:12.5px;line-height:1.35}
+  .cat.low b::after{content:"poor quality";margin-left:8px;font-size:11px;font-weight:600;color:#d9a35c}
+  .count{color:var(--mute);font-size:13px;margin:10px 0 0}
+  .btns{display:flex;gap:10px;margin-top:6px}
+  button.btn{padding:11px 20px;border:0;border-radius:8px;font:650 14.5px inherit;cursor:pointer;color:var(--accInk);background:var(--acc)}
+  button.btn:hover{filter:brightness(1.08)} button.btn:disabled{opacity:.5;cursor:wait}
+  button.ghost{background:none;border:1px solid var(--line2);color:var(--ink)} button.ghost:hover{background:var(--panel);filter:none}
+  .msg{display:none;padding:10px 12px;border-radius:8px;font-size:13.5px;margin:0 0 12px;border:1px solid var(--line)}
+  .msg.ok{display:block;color:var(--ok);border-color:#244a35;background:#14201a}
+  .msg.bad{display:block;color:var(--bad);border-color:#5a2929;background:#241616}
+  #saved{display:block;color:var(--ink);background:var(--panel);border-color:var(--line)}
+  .url{word-break:break-all;font:12.5px ui-monospace,Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px;color:#cfcfcf}
+  ol{margin:10px 0 0;padding-left:20px;color:#cfcfcf} li{margin:3px 0}
+  .foot{display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:13px;padding-top:16px;border-top:1px solid var(--line)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#666;margin-right:7px} .dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
+  a{color:var(--acc)}
+  .trk{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media(max-width:520px){.trk{grid-template-columns:1fr}}
+  .tk{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:12px 14px}
+  .tk b{display:block;font-size:14.5px} .tk small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+  .tk.on{border-color:var(--acc)} .tk.on small{color:var(--ok)}
+  .tk.soon{border-style:dashed;opacity:.65}
+  .fine{font-size:12.5px;color:var(--mute);margin:12px 0 0}
+</style></head><body><main>
+<header><h1>Leechio</h1><p>TorrentLeech addon for Stremio</p></header>
+
+<section id="card-tracker">
+  <h2>Tracker</h2>
+  <div class="trk">
+    <div class="tk on"><b>TorrentLeech</b><small>Supported</small></div>
+    <div class="tk soon"><b>Other private trackers</b><small>Not supported yet. Working on it.</small></div>
+  </div>
+</section>
+
+<section id="card-login">
+  <h2>Account</h2>
+  <div id="saved" class="msg" style="display:none"></div>
+  <div class="tabs"><button id="tab-pw" class="on" type="button">Password</button><button id="tab-ck" type="button">Cookies</button></div>
+
+  <div id="pane-pw">
+    <label for="u">Username</label><input id="u" autocomplete="off" spellcheck="false">
+    <label for="p">Password</label>
+    <div class="field"><input id="p" type="password" autocomplete="off"><button class="eye" type="button" data-for="p">Show</button></div>
+    <button class="del" id="del-pw" type="button">Delete saved username &amp; password</button>
+    <p class="hint">Won't work with 2FA turned on. Use Cookies instead.</p>
+  </div>
+  <div id="pane-ck" style="display:none">
+    <label for="tluid">tluid</label><input id="tluid" autocomplete="off" spellcheck="false">
+    <label for="tlpass">tlpass</label>
+    <div class="field"><input id="tlpass" type="password" autocomplete="off"><button class="eye" type="button" data-for="tlpass">Show</button></div>
+    <button class="del" id="del-ck" type="button">Delete saved cookies</button>
+    <p class="hint">Works with 2FA. Log in to torrentleech.org in your browser, press F12, open Application &rsaquo; Cookies (Storage in Firefox) and copy the values of <b>tluid</b> and <b>tlpass</b>. Logging out of the site invalidates them.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Downloads</h2>
+  <div class="row">
+    <div><label for="rss" style="margin-top:8px">RSS key</label><input id="rss" autocomplete="off" spellcheck="false"></div>
+    <div><label for="max" style="margin-top:8px">Results per title</label><input id="max" type="number" value="100" min="10" max="300"></div>
+  </div>
+  <p class="hint">Find your RSS key on TorrentLeech under Profile &rsaquo; Edit profile.</p>
+</section>
+
+<section>
+  <h2>Movies</h2>
+  <p class="sub">Which TorrentLeech categories to search. Each stream shows the category it came from.</p>
+  <div class="presets">
+    <button type="button" data-preset="recommended">Recommended</button>
+    <button type="button" data-preset="hd">HD only</button>
+    <button type="button" data-preset="4k">4K only</button>
+    <button type="button" data-preset="all">All</button>
+    <button type="button" data-preset="none">Clear</button>
+  </div>
+  <div class="cats" id="cats"></div>
+  <p class="count" id="catcount"></p>
+</section>
+
+<section>
+  <h2>Foreign</h2>
+  <p class="sub">Non-English titles have their own section on TorrentLeech, separate from the movie categories above.</p>
+  <div class="cats" id="fcats">
+    <label class="cat on"><input type="checkbox" id="fMovies" checked><span class="box">&#10003;</span><span><b>Movies</b><small>Search it when you open a movie</small></span></label>
+    <label class="cat on"><input type="checkbox" id="fTv" checked><span class="box">&#10003;</span><span><b>TV series</b><small>Search it when you open an episode</small></span></label>
+  </div>
+</section>
+
+<section id="card-auto" style="display:none">
+  <h2>Startup</h2>
+  <div class="cats" style="grid-template-columns:1fr">
+    <label class="cat" id="auto-row"><input type="checkbox" id="auto"><span class="box">&#10003;</span><span><b>Start with my computer</b><small id="auto-note">Runs the addon in the background when you log in. Off by default; you can switch it off here any time.</small></span></label>
+  </div>
+</section>
+
+<section>
+  <h2 id="step4">Install</h2>
+  <div id="msg" class="msg"></div>
+  <div class="btns">
+    <button id="install" class="btn" type="button">Install in Stremio</button>
+    <button id="test" class="btn ghost" type="button">Test login</button>
+  </div>
+  <div id="out" style="display:none">
+    <ol><li>The addon URL is on your clipboard.</li><li>In Stremio go to Addons, paste it into the search box and press Install.</li></ol>
+    <div class="url" id="url"></div>
+  </div>
+  <p class="fine">Your login is stored encrypted on this PC. The addon URL only holds a random token, but anyone with it can use your account, so keep it to yourself.</p>
+</section>
+
+<div class="foot"><span><span class="dot" id="dot"></span><span id="eng">Checking engine…</span></span><a href="/status" target="_blank">Downloads</a></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// id, label, description, quality ("low" = flagged)
+const CATS=[
+  [47,'4K','2160p / UHD releases'],
+  [13,'Bluray','Full discs and remuxes'],
+  [14,'BlurayRip','Blu-ray encodes (1080p / 720p)'],
+  [37,'WEBRip','WEB-DL and WEBRip releases'],
+  [43,'HDRip','HD rips'],
+  [11,'DVDRip / Screener','DVD-quality rips'],
+  [12,'DVD-R','Full DVD discs'],
+  [15,'Boxsets','Collections and trilogies'],
+  [29,'Documentaries','Documentary films'],
+  [9,'TS / TC','Telesync / telecine from a cinema','low'],
+  [8,'Cam','Camera recordings in a cinema','low'],
+];
+const PRESETS={recommended:[47,13,14,37,43,11,12,15,29],hd:[47,13,14,37,43],'4k':[47],all:CATS.map(c=>c[0]),none:[]};
+const m=location.pathname.match(/^\/([A-Za-z0-9_-]{20,})\/configure/); const TOKEN=m?m[1]:null;   // opened from Stremio's "Configure" button
+let mode='pw';
+
+/* ---- categories ---- */
+$('cats').innerHTML=CATS.map(([id,label,desc,q])=>
+  `<label class="cat ${q||''}" data-id="${id}"><input type="checkbox" value="${id}"><span class="box">✓</span><span><b>${label}</b><small>${desc}</small></span></label>`).join('');
+function paintCats(){document.querySelectorAll('.cat').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked));
+  const n=chosen().length;$('catcount').textContent=n?`${n} of ${CATS.length} ticked`:'None ticked, so the default set is used.'}
+function chosen(){return [...document.querySelectorAll('#cats .cat input:checked')].map(i=>+i.value)}
+function setCats(ids){document.querySelectorAll('#cats .cat input').forEach(i=>i.checked=ids.includes(+i.value));paintCats()}
+document.querySelectorAll('.cat input').forEach(i=>i.onchange=paintCats);
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>setCats(PRESETS[b.dataset.preset]));
+setCats(PRESETS.recommended);
+
+/* ---- login tabs ---- */
+function setMode(x){mode=x;setTimeout(refreshSaved,0);$('tab-pw').className=x==='pw'?'on':'';$('tab-ck').className=x==='ck'?'on':'';$('pane-pw').style.display=x==='pw'?'':'none';$('pane-ck').style.display=x==='ck'?'':'none'}
+$('tab-pw').onclick=()=>setMode('pw');$('tab-ck').onclick=()=>setMode('ck');
+document.querySelectorAll('.eye').forEach(b=>b.onclick=()=>{const i=$(b.dataset.for);const s=i.type==='password';i.type=s?'text':'password';b.textContent=s?'Hide':'Show'});
+function say(kind,text){const x=$('msg');x.className='msg '+kind;x.textContent=text}
+function creds(){   // {} when nothing was typed (edit mode keeps the saved login)
+  const c=mode==='pw'?{u:$('u').value.trim(),p:$('p').value}:{tluid:$('tluid').value.trim(),tlpass:$('tlpass').value.trim()};
+  const [a,b]=Object.values(c);
+  if(!a&&!b)return TOKEN?{}:(say('bad',mode==='pw'?'Enter your username and password.':'Enter both the tluid and tlpass cookie values.'),null);
+  if(!a||!b){say('bad','Fill in both fields, or leave both empty to keep what is saved.');return null}
+  return c;
+}
+
+/* ---- saved-login status (edit mode): reflects what is stored and what you are typing ---- */
+let SAVED=null;
+function refreshSaved(){
+  if(!SAVED)return;
+  const typedPw=$('u').value||$('p').value, typedCk=$('tluid').value||$('tlpass').value;
+  $('tab-pw').textContent='Password'+(SAVED.pw?'  ✓':'');
+  $('tab-ck').textContent='Cookies'+(SAVED.ck?'  ✓':'');
+  for(const id of ['u','p'])$(id).placeholder=SAVED.pw?'saved':'';
+  for(const id of ['tluid','tlpass'])$(id).placeholder=SAVED.ck?'saved':'';
+  $('del-pw').style.display=SAVED.pw?'inline-block':'none';$('del-ck').style.display=SAVED.ck?'inline-block':'none';
+  let t;
+  if(typedPw&&mode==='pw')t='Saving will replace the stored username and password.';
+  else if(typedCk&&mode==='ck')t='Saving will replace the stored cookies.';
+  else if(SAVED.ck)t='Logged in with cookies'+(SAVED.pw?' (a password is stored too)':'; no password is stored')+'. Leave the fields empty to keep them, or paste new ones when they expire.';
+  else if(SAVED.pw)t='Logged in with a username and password. Leave the fields empty to keep them.';
+  else t='No login stored. Enter one below.';
+  $('saved').textContent=t;
+}
+['u','p','tluid','tlpass'].forEach(id=>$(id).addEventListener('input',refreshSaved));
+async function deleteLogin(kind){
+  const other=kind==='password'?SAVED.ck:SAVED.pw;
+  const what=kind==='password'?'saved username and password':'saved cookies';
+  if(!confirm('Delete the '+what+'?'+(other?'':' It is your only saved login: the addon will stop working until you save a new one.')))return;
+  try{
+    const r=await fetch('/update/'+TOKEN,{method:'POST',body:JSON.stringify({deleteLogin:kind})});if(!r.ok)throw 0;
+    SAVED[kind==='password'?'pw':'ck']=false;
+    (kind==='password'?['u','p']:['tluid','tlpass']).forEach(id=>$(id).value='');
+    refreshSaved();say('ok','Deleted the '+what+'.');
+  }catch(e){say('bad','Could not delete it.')}
+}
+$('del-pw').onclick=()=>deleteLogin('password');$('del-ck').onclick=()=>deleteLogin('cookies');
+
+/* ---- edit mode: opened from the installed addon ---- */
+if(TOKEN){
+  $('saved').style.display='block';$('step4').textContent='Save';$('card-tracker').style.display='none';
+  $('install').textContent='Save changes';$('test').style.display='none';
+  fetch('/'+TOKEN+'/settings').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{
+    SAVED={pw:!!s.hasPassword,ck:!!s.hasCookies};refreshSaved();setCats(s.movieCats);$('fMovies').checked=s.foreignMovies!==false;$('fTv').checked=s.foreignTv!==false;paintCats();$('max').value=s.max;setMode(s.mode==='cookies'?'ck':'pw');
+  }).catch(()=>say('bad','Could not load the saved settings. Install again from the main setup page.'));
+}
+
+/* ---- actions ---- */
+$('test').onclick=async()=>{
+  const c=creds();if(!c)return;const b=$('test');b.disabled=true;b.textContent='Testing…';
+  try{const r=await (await fetch('/check',{method:'POST',body:JSON.stringify(c)})).json();
+    r.ok?say('ok','Login works.'):say('bad',r.error||'Could not log in.')}
+  catch(e){say('bad','Could not reach the addon.')}
+  b.disabled=false;b.textContent='Test login';
+};
+$('install').onclick=async()=>{
+  const c=creds();if(!c)return;
+  const rss=$('rss').value.trim();
+  if(!TOKEN&&!rss){say('bad','The RSS key is required.');return}
+  const body={...c,rss,max:+$('max').value||100,movieCats:chosen(),foreignMovies:$('fMovies').checked,foreignTv:$('fTv').checked};
+  const b=$('install'),label=b.textContent;b.disabled=true;b.textContent='Saving…';
+  try{
+    if(TOKEN){
+      const r=await fetch('/update/'+TOKEN,{method:'POST',body:JSON.stringify(body)});if(!r.ok)throw 0;
+      say('ok','Saved. The next title you open uses these settings.');
+    }else{
+      const r=await fetch('/save',{method:'POST',body:JSON.stringify(body)});if(!r.ok)throw 0;const {token}=await r.json();
+      const url=location.origin.replace('localhost','127.0.0.1')+'/'+token+'/manifest.json';
+      if(/^https?:\/\/(localhost|127\.0\.0\.1)/.test(location.origin)){
+        try{await navigator.clipboard.writeText(url)}catch(e){}
+        $('url').textContent=url;$('out').style.display='block';say('ok','Saved. Now add it in Stremio.');
+      }else{location.href=url.replace(/^https?:/,'stremio:')}
+    }
+  }catch(e){say('bad','Could not save.')}
+  b.disabled=false;b.textContent=label;
+};
+fetch('/autostart').then(r=>r.json()).then(a=>{
+  if(!a.supported)return;
+  $('card-auto').style.display='block';$('auto').checked=a.enabled;paintCats();
+  $('auto').onchange=async()=>{
+    const want=$('auto').checked;
+    try{
+      const r=await fetch('/autostart',{method:'POST',body:JSON.stringify({enabled:want})});const j=await r.json();
+      if(!r.ok)throw new Error(j.error);
+      $('auto').checked=j.enabled;paintCats();say('ok',j.enabled?'The addon will now start when you log in.':'Auto-start is off.');
+    }catch(e){$('auto').checked=!want;paintCats();say('bad','Could not change it: '+e.message)}
+  };
+}).catch(()=>{});
+fetch('/engine-status').then(r=>{if(!r.ok)throw 0;$('dot').className='dot on';$('eng').textContent='Engine running'}).catch(()=>{$('dot').className='dot off';$('eng').textContent='Engine not running. Run "npm run setup" once, then restart.'});
+</script></body></html>

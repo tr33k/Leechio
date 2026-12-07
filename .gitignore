@@ -1,0 +1,19 @@
+# local state and secrets
+data/
+
+# engine runtime and what it downloads
+engine/venv/
+engine/downloads/
+runtime/
+__pycache__/
+
+# build output
+dist/
+node_modules/
+
+# editors, OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Downloads - Leechio</title>
+<style>
+  :root{color-scheme:dark;--bg:#121212;--panel:#1a1a1a;--line:#2a2a2a;--ink:#ededed;--mute:#8d8d8d;--acc:#e5a13a;--ok:#5fcf8f}
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:48px 16px 40px}
+  main{width:min(720px,100%);margin:0 auto}
+  header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+  h1{font-size:22px;font-weight:650;margin:0;letter-spacing:-.2px}
+  header a{color:var(--acc);font-size:13.5px;text-decoration:none} header a:hover{text-decoration:underline}
+  .item{padding:16px 0;border-bottom:1px solid var(--line)}
+  .top{display:flex;justify-content:space-between;gap:16px;align-items:baseline}
+  .name{font-weight:600;word-break:break-all}
+  .state{flex:none;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.7px;color:var(--mute)}
+  .state.live{color:var(--acc)} .state.done{color:var(--ok)}
+  .bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0 8px}
+  .bar i{display:block;height:100%;background:var(--acc);transition:width .6s}
+  .item.done .bar i{background:var(--ok)}
+  .meta{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--mute);font-size:13px}
+  .meta b{color:var(--ink);font-weight:600}
+  .empty{color:var(--mute);padding:28px 0}
+  .foot{margin-top:22px;color:var(--mute);font-size:12.5px}
+</style></head><body><main>
+<header><h1>Downloads</h1><a href="/configure">Settings</a></header>
+<div id="list"><p class="empty">Loading…</p></div>
+<p class="foot">Only the video file of each title is downloaded, and it stops when you close the player. What was already downloaded stays on disk.</p>
+</main>
+<script>
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const mb=n=>n>=1000?(n/1000).toFixed(2)+' GB':n+' MB';
+const rate=k=>(k/1000).toFixed(1)+' MB/s';
+function stateOf(t){
+  const s=String(t.state).replace('torrent_status.','');
+  if(t.readers>0)return t.down_kBps>0?['Streaming','live']:['Waiting for data','live'];
+  if(t.file_mb&&t.downloaded_mb>=t.file_mb)return['Downloaded','done'];
+  return['Paused',''];
+}
+async function tick(){
+  const el=document.getElementById('list');
+  try{
+    const d=await (await fetch('/engine-status')).json(), ks=Object.keys(d);
+    el.innerHTML=ks.length?ks.map(k=>{
+      const t=d[k],[label,cls]=stateOf(t),pct=Math.min(100,t.file_mb?t.downloaded_mb/t.file_mb*100:0);
+      return `<div class="item ${cls==='done'?'done':''}"><div class="top"><div class="name">${esc(t.name)}</div><div class="state ${cls}">${label}</div></div>
+        <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="meta"><span><b>${mb(t.downloaded_mb)}</b> of ${mb(t.file_mb)}</span><span>Down <b>${rate(t.down_kBps)}</b></span><span>Up <b>${rate(t.up_kBps)}</b></span><span><b>${t.peers}</b> peers</span><span><b>${t.seeds}</b> seeds</span></div></div>`;
+    }).join(''):'<p class="empty">Nothing yet. Play something in Stremio and it shows up here.</p>';
+  }catch(e){el.innerHTML='<p class="empty">The engine is not running.</p>'}
+}
+tick();setInterval(tick,2000);
+</script></body></html>

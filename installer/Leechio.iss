@@ -1,6 +1,6 @@
 ; Builds the Windows installer. Run installer\build.ps1 rather than compiling this by hand.
 #define AppName "Leechio"
-#define AppVer "0.1.1"
+#define AppVer "0.1.2"
 
 [Setup]
 AppId={{7C1F4B2E-5A3D-4E8B-9F61-2D0B7A4C8E13}
@@ -45,6 +45,23 @@ Type: filesandordirs; Name: "{app}\web"
 Type: filesandordirs; Name: "{app}\engine\__pycache__"
 
 [Code]
+// A running copy holds node.exe and python.exe open, so an upgrade has to stop it before copying files.
+// Only processes started from the install folder are touched.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Runtime: String;
+  ResultCode: Integer;
+begin
+  Runtime := ExpandConstant('{app}\runtime\');
+  StringChangeEx(Runtime, '''', '''''', True);   // the folder name goes inside a quoted PowerShell string
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -Command "$running = Get-Process node,python -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.Path -and $_.Path.StartsWith(''' + Runtime + ''', ''OrdinalIgnoreCase'') }; ' +
+    'if ($running) { $running | Stop-Process -Force; $running | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue }"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := '';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then

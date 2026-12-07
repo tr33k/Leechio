@@ -17,7 +17,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage, "$stage\engine", "$stage\runtime\node", "$stage\runtime\python" | Out-Null
 
 # the app itself (never the user's data, downloads or dev environment)
-foreach ($f in 'package.json','README.md') { Copy-Item "$root\$f" $stage }
+foreach ($f in 'package.json','README.md','LICENSE') { Copy-Item "$root\$f" $stage }
 foreach ($d in 'src','web') { Copy-Item "$root\$d" "$stage\$d" -Recurse }
 Copy-Item "$root\engine\engine.py" "$stage\engine"
 Copy-Item "$PSScriptRoot\launch.vbs" $stage

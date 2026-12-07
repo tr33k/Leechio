@@ -53,23 +53,9 @@
   .foot{display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:13px;padding-top:16px;border-top:1px solid var(--line)}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#666;margin-right:7px} .dot.on{background:var(--ok)} .dot.off{background:var(--bad)}
   a{color:var(--acc)}
-  .trk{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  @media(max-width:520px){.trk{grid-template-columns:1fr}}
-  .tk{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:12px 14px}
-  .tk b{display:block;font-size:14.5px} .tk small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
-  .tk.on{border-color:var(--acc)} .tk.on small{color:var(--ok)}
-  .tk.soon{border-style:dashed;opacity:.65}
   .fine{font-size:12.5px;color:var(--mute);margin:12px 0 0}
 </style></head><body><main>
 <header><h1>Leechio</h1><p>TorrentLeech addon for Stremio</p></header>
-
-<section id="card-tracker">
-  <h2>Tracker</h2>
-  <div class="trk">
-    <div class="tk on"><b>TorrentLeech</b><small>Supported</small></div>
-    <div class="tk soon"><b>Other private trackers</b><small>Not supported yet. Working on it.</small></div>
-  </div>
-</section>
 
 <section id="card-login">
   <h2>Account</h2>
@@ -225,7 +211,7 @@ $('del-pw').onclick=()=>deleteLogin('password');$('del-ck').onclick=()=>deleteLo
 
 /* ---- edit mode: opened from the installed addon ---- */
 if(TOKEN){
-  $('saved').style.display='block';$('step4').textContent='Save';$('card-tracker').style.display='none';
+  $('saved').style.display='block';$('step4').textContent='Save';
   $('install').textContent='Save changes';$('test').style.display='none';
   fetch('/'+TOKEN+'/settings').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{
     SAVED={pw:!!s.hasPassword,ck:!!s.hasCookies};refreshSaved();setCats(s.movieCats);$('fMovies').checked=s.foreignMovies!==false;$('fTv').checked=s.foreignTv!==false;paintCats();$('max').value=s.max;setMode(s.mode==='cookies'?'ck':'pw');

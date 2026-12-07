@@ -51,10 +51,11 @@ function ensure(torrent, fileIndex) {
 
 /** Streams `file` of `torrent` to a player, honouring Range requests so seeking works. */
 async function proxyPlay(req, res, torrent, file) {
-  await ensure(torrent, file.idx);
-
   const abort = new AbortController();
   res.on('close', () => abort.abort()); // the player left or seeked: stop this stream
+  await ensure(torrent, file.idx);
+  if (abort.signal.aborted) return;
+
   const headers = req.headers.range ? { range: req.headers.range } : {};
   const open = () => fetch(`${URL_}/stream/${torrent.infoHash}/${file.idx}/video`, { method: req.method, headers, signal: abort.signal });
 

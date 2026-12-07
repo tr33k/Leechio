@@ -64,6 +64,7 @@ Stremio ──► addon (Node.js, port 7000) ──► TorrentLeech   search, .t
 
 - The **addon** answers Stremio's stream requests. It finds releases, builds the list, and proxies the video from the engine.
 - The **engine** is the only process that sees the tracker URL with your passkey. It downloads only the video file you play. While you watch, the pieces the player needs next get download deadlines, and seeking moves those deadlines. The engine reads ahead only up to a set limit. Closing the player stops the download, and the data already downloaded stays on disk.
+- To start sooner after you press play or seek, the engine passes on the first few megabytes as they arrive, before their piece has been checked. A bad block from a peer could cause a brief glitch there; the piece is still checked and fetched again for the copy on disk. Set `ENGINE_PARTIAL=0` to play only checked data.
 - Titles are looked up through Cinemeta, which receives only the IMDb id.
 
 ## Privacy and security
@@ -96,6 +97,7 @@ Environment variables, all optional:
 | `ENGINE_DIR` | `./engine/downloads` | Where the engine writes video data |
 | `ENGINE_LISTEN_PORT` | `51999` | BitTorrent port |
 | `ENGINE_BUFFER_MB` | `512` | Read-ahead kept past the playback position |
+| `ENGINE_PARTIAL` | `1` | `0` waits for each piece to be checked before playing it |
 
 ## Project layout
 

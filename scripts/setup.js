@@ -10,8 +10,12 @@ const fs = require('fs');
 const path = require('path');
 const { enginePython, pythonIn, VENVS } = require('../src/engine/python');
 
+// The "py" launcher does not always know about an installed Python, so the usual install folders are tried too.
+const installed = (v) => [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Python', `Python${v}`, 'python.exe')];
+
 const CANDIDATES = process.platform === 'win32'
-  ? [['py', '-3.12'], ['py', '-3.13'], ['py', '-3.11'], ['py', '-3.10'], ['python'], ['python3']]
+  ? [['py', '-3.12'], installed(312), ['py', '-3.13'], installed(313), ['py', '-3.11'], installed(311),
+    ['py', '-3.10'], installed(310), ['python'], ['python3']]
   : [['python3.12'], ['python3.13'], ['python3.11'], ['python3.10'], ['python3'], ['python']];
 
 const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', ...opts });

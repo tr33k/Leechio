@@ -50,3 +50,12 @@ test('isEmpty is true only before the first save', () => {
   store.create({});
   assert.equal(store.isEmpty(), false);
 });
+
+test('latest returns the newest readable token', () => {
+  const dir = tmp();
+  const store = openStore(dir);
+  assert.equal(store.latest(), null);
+  store.create({ rss: 'first' });
+  const second = store.create({ rss: 'second' });
+  assert.equal(openStore(dir).latest(), second);
+});

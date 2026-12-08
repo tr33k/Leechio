@@ -35,4 +35,11 @@ function isLocalRequest(req) {
   return own.has(stripV4Prefix(req.socket.remoteAddress));
 }
 
-module.exports = { readBody, sendJson, sendHtml, sendText, isLocalRequest, stripV4Prefix };
+/**
+ * True when the page was asked for by a loopback name, and not through a proxy. Anything that reveals a
+ * token needs this too: another site's host name can be pointed at 127.0.0.1.
+ */
+const isLoopbackHost = (req) =>
+  /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '') && !req.headers['x-forwarded-for'];
+
+module.exports = { readBody, sendJson, sendHtml, sendText, isLocalRequest, isLoopbackHost, stripV4Prefix };

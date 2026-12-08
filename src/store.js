@@ -59,6 +59,12 @@ function openStore(dir) {
       sealed[token] = seal(settings);
       persist();
     },
+    /** The newest token whose settings can still be read, or null. */
+    latest() {
+      return Object.keys(sealed).reverse().find((token) => {
+        try { return !!unseal(sealed[token]); } catch { return false; }
+      }) || null;
+    },
     /** True until the first install has saved settings. */
     isEmpty: () => Object.keys(sealed).length === 0,
   };

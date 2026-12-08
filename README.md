@@ -52,7 +52,7 @@ npm start         # http://127.0.0.1:7000/configure
 - **Start with my computer:** a switch on the settings page, off by default.
 - **Downloads:** `http://127.0.0.1:7000/status` shows what is downloading right now.
 
-To change settings later, use the gear next to the addon in Stremio's Addons list. This edits the installed addon in place, whereas the main setup page always creates a new install.
+To change settings later, use the gear next to the addon in Stremio's Addons list, or open `http://127.0.0.1:7000/configure` on the PC. Both edit the installed addon in place. Saved logins and keys are never shown again, so those fields stay empty and say "saved".
 
 ## How it works
 

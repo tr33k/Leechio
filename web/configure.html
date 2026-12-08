@@ -113,7 +113,7 @@
 <section id="card-auto" style="display:none">
   <h2>Startup</h2>
   <div class="cats" style="grid-template-columns:1fr">
-    <label class="cat" id="auto-row"><input type="checkbox" id="auto"><span class="box">&#10003;</span><span><b>Start with my computer</b><small id="auto-note">Runs the addon in the background when you log in. Off by default; you can switch it off here any time.</small></span></label>
+    <label class="cat" id="auto-row"><input type="checkbox" id="auto"><span class="box">&#10003;</span><span><b>Start with my computer</b><small id="auto-note">Runs quietly in the background after you log in, with no window. Your computer may take a minute or two to start it.</small></span></label>
   </div>
 </section>
 
@@ -213,6 +213,12 @@ $('del-pw').onclick=()=>deleteLogin('password');$('del-ck').onclick=()=>deleteLo
 if(TOKEN){
   $('saved').style.display='block';$('step4').textContent='Save';
   $('install').textContent='Save changes';$('test').style.display='none';
+  $('rss').placeholder='saved';
+  if(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)){   // keep the addon URL at hand for adding it again
+    $('url').textContent=location.origin.replace('localhost','127.0.0.1')+'/'+TOKEN+'/manifest.json';
+    $('out').querySelector('ol').outerHTML='<p class="hint">Your addon URL. Stremio keeps it, so you only need it if you remove the addon and add it again.</p>';
+    $('out').style.display='block';
+  }
   fetch('/'+TOKEN+'/settings').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{
     SAVED={pw:!!s.hasPassword,ck:!!s.hasCookies};refreshSaved();setCats(s.movieCats);$('fMovies').checked=s.foreignMovies!==false;$('fTv').checked=s.foreignTv!==false;paintCats();$('max').value=s.max;setMode(s.mode==='cookies'?'ck':'pw');
   }).catch(()=>say('bad','Could not load the saved settings. Install again from the main setup page.'));

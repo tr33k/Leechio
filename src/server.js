@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const pkg = require('../package.json');
 const { WEB_DIR } = require('./config');
-const { readBody, sendJson, sendHtml, sendText, isLocalRequest, stripV4Prefix } = require('./http');
+const { readBody, sendJson, sendHtml, sendText, isLocalRequest, isLoopbackHost, stripV4Prefix } = require('./http');
 const { buildStreams } = require('./streams');
 const { pickVideo, pickEpisode } = require('./files');
 const { createSettings, updateSettings, publicView } = require('./settings');
@@ -69,7 +69,13 @@ function createServer({ store }) {
       }
       return sendJson(res, { supported: autostart.supported(), enabled: autostart.enabled(), platform: autostart.platform });
     }
-    return sendHtml(res, pages.configure); // "/" and "/configure"
+    // "/" and "/configure": once something is saved, open that instead of an empty setup form.
+    const token = isLocalRequest(req) && isLoopbackHost(req) && store.latest();
+    if (token) {
+      res.writeHead(302, { location: `/${token}/configure`, 'cache-control': 'no-store' });
+      return res.end();
+    }
+    return sendHtml(res, pages.configure);
   }
 
   async function play(req, res, token, fid) {

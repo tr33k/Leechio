@@ -32,6 +32,7 @@ Open a movie, an episode or an anime in Stremio. Leechio lists the matching rele
 |---|---|
 | **Sources** | Movies, TV, season packs, boxsets, the Foreign section, anime (Kitsu ids) |
 | **Playback** | Streams while downloading; seeking moves the download to where you are |
+| **Seeding** | Keeps seeding what you played, across restarts; speed, time and ratio limits |
 | **Login** | Password, or `tluid` / `tlpass` cookies for accounts with 2FA |
 | **Secrets** | AES-256-GCM on your disk; the addon URL holds only a random token |
 | **Setup** | One installer with Node.js and Python bundled; no admin rights |
@@ -90,12 +91,26 @@ A torrent client likes rare pieces in any order. A video player wants *these* by
 | Opening a file | Also fetches the end of the file, where an `.mkv` keeps its index |
 | Playing | Deadlines on an 8 MB window; read-ahead capped at 512 MB |
 | First bytes | Passed to the player block by block, before the piece is hash-checked |
-| Player closed | Downloading stops after 3 s; data stays on disk and can still be uploaded |
+| Player closed | Downloading stops after 3 s; what is on disk keeps seeding |
 | Season pack | Only the file you play is downloaded |
 
 A bad block from a peer could cause a brief glitch in those unchecked first bytes. The piece is still verified and fetched again for the copy on disk. `ENGINE_PARTIAL=0` plays only verified data.
 
 DHT, LSD, UPnP and NAT-PMP are off, and the peer id and user agent are libtorrent's defaults.
+
+### Seeding
+
+Everything you play stays loaded and uploads what it has, even a partial download, including after a restart. It ends only when you **Stop sharing** or **Delete** it on the `/status` page, or when it reaches a limit set on the settings page:
+
+| Limit | Meaning |
+|---|---|
+| Upload speed | Cap for all torrents together |
+| Seed for | Hours, days or weeks a torrent is kept seeding |
+| Stop at ratio | Uploaded divided by downloaded |
+
+`0` means no limit, which is the default. Nothing is stopped while you are watching it, playing a stopped title puts it back to seeding, and **Resume sharing** seeds it with no limit.
+
+A tracker lists you as **seeding** only once you have the whole torrent. After watching part of a film, or one episode of a season pack, it lists you as **leeching** while you upload what you have. **Download full copy** on the `/status` page fetches the rest, after checking there is room on disk. Limits wait until that download is done.
 
 ### Matching
 
@@ -113,7 +128,7 @@ Show S02E09                   IMDb / TVDB numbering
 
 - Settings live in `data/users.json`, sealed with AES-256-GCM. The key, `data/secret.key`, never leaves the machine.
 - Stremio syncs addon addresses to its servers. Yours holds a random token, never a login or RSS key. Still keep it private.
-- The passkeyed tracker URL stays inside the engine; play links given to Stremio contain no passkey.
+- The passkeyed tracker URL stays with the engine; play links given to Stremio contain no passkey. To seed after a restart, the engine keeps it in `engine/downloads/.state`, as any torrent client does, so don't share that folder.
 - Listens on `127.0.0.1` only. Setup and status pages refuse other machines.
 - Cinemeta and Kitsu receive only the title's id.
 
@@ -134,14 +149,14 @@ All optional.
 | `ENGINE_BUFFER_MB` | `512` | Read-ahead past the playback position |
 | `ENGINE_PARTIAL` | `1` | `0` waits for each piece to be checked |
 
-Local pages: `/configure` for settings, `/status` for what is downloading.
+Local pages: `/configure` for settings, and `/status` to search, sort and manage what is downloading and seeding.
 
 ## Known limits
 
 - **This computer only.** TVs and phones cannot use it: Stremio refuses plain `http` addons on other machines.
 - **Cold starts can be slow.** A title with few seeders may take up to a minute to show a frame.
-- **Seeding stops at a restart** until you play that title again. Mind hit-and-run rules. [More in the wiki](../../wiki/Seeding-and-ratio).
-- **Disk use grows.** Downloads in `engine/downloads` are never cleaned up automatically.
+- **Seeding needs your PC on.** Mind hit-and-run rules, above all before setting a limit or deleting a title. [More in the wiki](../../wiki/Seeding-and-ratio).
+- **Disk use grows.** Nothing is cleaned up by itself; delete titles on the `/status` page.
 - **Unofficial endpoints.** TorrentLeech has no public API, so a change to the site can break searching. See `src/torrentleech.js`.
 
 Forwarding TCP port 51999 on your router helps peers reach you. It works without it.

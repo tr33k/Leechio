@@ -36,6 +36,33 @@ test('ids that are not Stremio ids never reach the tracker', async (t) => {
   assert.deepEqual(outgoing, []);
 });
 
+test('only the addon\'s own pages can stop, delete or change seeding', async (t) => {
+  const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'tl-server-')));
+  const server = createServer({ store });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const real = globalThis.fetch;
+  const outgoing = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    outgoing.push(String(url).replace(/^http:\/\/[^/]+/, ''));
+    return new Response('{}');
+  });
+  const post = async (route, body, headers) =>
+    (await real(`${base}${route}`, { method: 'POST', body: JSON.stringify(body), headers })).status;
+  const hash = 'a'.repeat(40);
+
+  assert.equal(await post('/torrent', { action: 'delete', hash }, { origin: 'https://example.com' }), 403);
+  assert.equal(await post('/seeding', { ratio: 1 }, { origin: 'null' }), 403);
+  assert.equal(await post('/torrent', { action: 'tune', hash }), 400);
+  assert.equal(await post('/torrent', { action: 'delete', hash: '../x' }), 400);
+  assert.deepEqual(outgoing, []);
+
+  assert.equal(await post('/torrent', { action: 'resume', hash }, { origin: base }), 200);
+  assert.equal(await post('/seeding', { ratio: 1 }), 200);
+  assert.deepEqual(outgoing, [`/start?hash=${hash}`, '/settings']);
+});
+
 test('the setup page opens the saved settings, but only for a loopback host name', async (t) => {
   const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'tl-server-')));
   const server = createServer({ store });

@@ -21,6 +21,12 @@
   .eye{position:absolute;right:6px;top:5px;background:none;border:0;color:var(--mute);cursor:pointer;padding:5px 8px;font-size:13px}
   .eye:hover{color:var(--ink)}
   .row{display:grid;grid-template-columns:1fr 120px;gap:12px;align-items:start}
+  .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:end}
+  .dur{display:grid;grid-template-columns:1fr 92px;gap:6px}
+  select{padding:10px 8px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font:inherit;outline:none}
+  select:focus{border-color:var(--acc)}
+  .plain{margin:12px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:13.5px;color:#cfcfcf}
+  .plain.warn{border-color:#5f4a22;color:#e8c27c}
   .tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:6px}
   .tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--mute);padding:8px 0;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
   .tabs button:hover{color:var(--ink)}
@@ -31,7 +37,7 @@
   .presets button{background:none;border:0;color:var(--acc);padding:0;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
   .presets button:hover{text-decoration:underline}
   .cats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  @media(max-width:520px){.cats{grid-template-columns:1fr;} .row{grid-template-columns:1fr}}
+  @media(max-width:520px){.cats{grid-template-columns:1fr;} .row,.three{grid-template-columns:1fr}}
   .cat{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:10px 12px;cursor:pointer;user-select:none}
   .cat:hover{border-color:var(--line2)}
   .cat input{position:absolute;opacity:0;pointer-events:none}
@@ -108,6 +114,18 @@
     <label class="cat on"><input type="checkbox" id="fMovies" checked><span class="box">&#10003;</span><span><b>Movies</b><small>Search it when you open a movie</small></span></label>
     <label class="cat on"><input type="checkbox" id="fTv" checked><span class="box">&#10003;</span><span><b>TV series</b><small>Search it when you open an episode</small></span></label>
   </div>
+</section>
+
+<section>
+  <h2>Seeding</h2>
+  <p class="sub">What you play is shared back until you stop or delete it on the <a href="/status" target="_blank">Downloads</a> page. These limits apply to every title; 0 means no limit.</p>
+  <div class="three">
+    <div><label for="up">Upload speed (MB/s)</label><input id="up" type="number" value="0" min="0" step="0.1" disabled></div>
+    <div><label for="dur">Seed for</label><div class="dur"><input id="dur" type="number" value="0" min="0" step="1" disabled>
+      <select id="unit" aria-label="Unit for seeding time" disabled><option value="1">hours</option><option value="24" selected>days</option><option value="168">weeks</option></select></div></div>
+    <div><label for="ratio">Stop at ratio</label><input id="ratio" type="number" value="0" min="0" step="0.1" disabled></div>
+  </div>
+  <p class="plain" id="seed-note">Loading the seeding limits…</p>
 </section>
 
 <section id="card-auto" style="display:none">
@@ -224,6 +242,34 @@ if(TOKEN){
   }).catch(()=>say('bad','Could not load the saved settings. Install again from the main setup page.'));
 }
 
+/* ---- seeding limits: kept by the engine, shared by every install ---- */
+let seedingLoaded=false;
+const SEED_IDS=['up','dur','unit','ratio'];
+const num=id=>Math.max(0,+$(id).value||0);
+const hours=()=>num('dur')*+$('unit').value;
+function explainSeeding(){      // the limits in plain words, updated as you type
+  const when=[];
+  if(num('dur'))when.push('after '+num('dur')+' '+$('unit').selectedOptions[0].text.replace(/s$/,num('dur')===1?'':'s')+' of seeding');
+  if(num('ratio'))when.push('once it has uploaded '+num('ratio')+' times what it downloaded');
+  let text=when.length?'Each title stops '+when.join(' or ')+(when.length>1?', whichever comes first':'')+'.':'Each title is shared until you stop or delete it.';
+  text+=num('up')?' Uploading is capped at '+num('up')+' MB/s in total.':' Upload speed is not capped.';
+  const low=(num('dur')&&hours()<24)||(num('ratio')&&num('ratio')<1);
+  if(low)text+=" Limits this low can earn you a hit-and-run warning, so check your tracker's rules.";
+  $('seed-note').textContent=text;$('seed-note').className='plain'+(low?' warn':'');
+}
+SEED_IDS.forEach(id=>$(id).addEventListener('input',explainSeeding));
+fetch('/seeding').then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{
+  const unit=[168,24,1].find(u=>s.hours&&Number.isInteger(s.hours/u))||(s.hours?1:24);     // the largest that fits
+  $('up').value=s.upload_kBps/1000;$('unit').value=unit;$('dur').value=s.hours/unit;$('ratio').value=s.ratio;
+  SEED_IDS.forEach(id=>$(id).disabled=false);
+  seedingLoaded=true;explainSeeding();
+}).catch(()=>{$('seed-note').textContent='The engine is not running, so the seeding limits cannot be changed right now.'});
+async function saveSeeding(){
+  if(!seedingLoaded)return;
+  const r=await fetch('/seeding',{method:'POST',body:JSON.stringify({upload_kBps:num('up')*1000,hours:hours(),ratio:num('ratio')})});
+  if(!r.ok)throw 0;
+}
+
 /* ---- actions ---- */
 $('test').onclick=async()=>{
   const c=creds();if(!c)return;const b=$('test');b.disabled=true;b.textContent='Testing…';
@@ -239,6 +285,7 @@ $('install').onclick=async()=>{
   const body={...c,rss,max:+$('max').value||100,movieCats:chosen(),foreignMovies:$('fMovies').checked,foreignTv:$('fTv').checked};
   const b=$('install'),label=b.textContent;b.disabled=true;b.textContent='Saving…';
   try{
+    await saveSeeding();
     if(TOKEN){
       const r=await fetch('/update/'+TOKEN,{method:'POST',body:JSON.stringify(body)});if(!r.ok)throw 0;
       say('ok','Saved. The next title you open uses these settings.');

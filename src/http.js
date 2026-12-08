@@ -42,4 +42,8 @@ function isLocalRequest(req) {
 const isLoopbackHost = (req) =>
   /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '') && !req.headers['x-forwarded-for'];
 
-module.exports = { readBody, sendJson, sendHtml, sendText, isLocalRequest, isLoopbackHost, stripV4Prefix };
+/** For requests that change or delete things: only the addon's own pages, never another web site. */
+const isOwnPage = (req) =>
+  isLoopbackHost(req) && (!req.headers.origin || req.headers.origin === `http://${req.headers.host}`);
+
+module.exports = { readBody, sendJson, sendHtml, sendText, isLocalRequest, isLoopbackHost, isOwnPage, stripV4Prefix };

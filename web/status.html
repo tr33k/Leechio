@@ -2,51 +2,238 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Downloads - Leechio</title>
 <style>
-  :root{color-scheme:dark;--bg:#121212;--panel:#1a1a1a;--line:#2a2a2a;--ink:#ededed;--mute:#8d8d8d;--acc:#e5a13a;--ok:#5fcf8f}
+  :root{color-scheme:dark;--bg:#121212;--panel:#1a1a1a;--line:#2a2a2a;--line2:#3a3a3a;--ink:#ededed;--mute:#8d8d8d;--acc:#e5a13a;--accInk:#1a1204;--ok:#5fcf8f;--bad:#ff7b7b;--blue:#6fb2ff}
   *{box-sizing:border-box} html,body{margin:0}
   body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:48px 16px 40px}
   main{width:min(720px,100%);margin:0 auto}
-  header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+  header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--line)}
   h1{font-size:22px;font-weight:650;margin:0;letter-spacing:-.2px}
   header a{color:var(--acc);font-size:13.5px;text-decoration:none} header a:hover{text-decoration:underline}
-  .item{padding:16px 0;border-bottom:1px solid var(--line)}
-  .top{display:flex;justify-content:space-between;gap:16px;align-items:baseline}
-  .name{font-weight:600;word-break:break-all}
-  .state{flex:none;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.7px;color:var(--mute)}
-  .state.live{color:var(--acc)} .state.done{color:var(--ok)}
-  .bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0 8px}
+  .sum{display:flex;flex-wrap:wrap;gap:4px 22px;color:var(--mute);font-size:13px;margin:0 0 18px}
+  .sum b{color:var(--ink);font-weight:600}
+  .tools{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px} .tools[hidden]{display:none}
+  .tools input,.tools select{padding:8px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font:inherit;font-size:13.5px;outline:none}
+  .tools input{flex:1;min-width:180px} .tools input:focus,.tools select:focus{border-color:var(--acc)}
+  .item[hidden]{display:none}
+  #list{display:flex;flex-direction:column;gap:12px}
+  .item{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:14px 16px}
+  .top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+  .name{font-weight:600;word-break:break-word}
+  .sub{color:var(--mute);font-size:12.5px;word-break:break-word}
+  .pill{flex:none;font-size:12px;font-weight:650;padding:2px 10px;border-radius:99px;border:1px solid var(--line2);color:var(--mute);white-space:nowrap}
+  .pill.seed{color:var(--ok);border-color:#2c5a41} .pill.part{color:var(--acc);border-color:#5f4a22} .pill.busy{color:var(--blue);border-color:#2c4766}
+  .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:12px 0 5px}
   .bar i{display:block;height:100%;background:var(--acc);transition:width .6s}
-  .item.done .bar i{background:var(--ok)}
-  .meta{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--mute);font-size:13px}
+  .item.seed .bar i{background:var(--ok)} .item.busy .bar i{background:var(--blue)} .item.off .bar i{background:#666}
+  .amount{font-size:13px;color:var(--mute)} .amount b{color:var(--ink);font-weight:600}
+  .say{margin:10px 0 0;font-size:13.5px;color:#cfcfcf}
+  .meta{display:flex;flex-wrap:wrap;gap:4px 20px;color:var(--mute);font-size:13px;margin-top:10px}
   .meta b{color:var(--ink);font-weight:600}
-  .empty{color:var(--mute);padding:28px 0}
-  .foot{margin-top:22px;color:var(--mute);font-size:12.5px}
+  .limit{margin:4px 0 0;font-size:12.5px;color:var(--mute)}
+  .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}
+  .acts button{border:1px solid var(--line2);background:none;color:var(--ink);border-radius:7px;padding:6px 12px;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
+  .acts button:hover{background:#232323} .acts button:disabled{opacity:.5;cursor:wait}
+  .acts button.main{background:var(--acc);border-color:var(--acc);color:var(--accInk)} .acts button.main:hover{filter:brightness(1.08)}
+  .acts button.del{margin-left:auto;border-color:transparent;color:var(--bad)}
+  .acts button[hidden]{display:none}
+  .empty{color:var(--mute);padding:28px 0;margin:0} .empty:empty{display:none}
+  .err{color:var(--bad);font-size:13.5px;margin:0 0 12px} .err:empty{display:none}
+  details{margin-top:22px;color:var(--mute);font-size:13px} summary{cursor:pointer;color:#cfcfcf}
+  details p{margin:8px 0 0}
 </style></head><body><main>
 <header><h1>Downloads</h1><a href="/configure">Settings</a></header>
-<div id="list"><p class="empty">Loading…</p></div>
-<p class="foot">Only the video file of each title is downloaded, and it stops when you close the player. What was already downloaded stays on disk.</p>
+<div class="sum" id="sum"></div>
+<div class="tools" id="tools" hidden>
+  <input id="q" type="search" placeholder="Search titles" aria-label="Search titles" autocomplete="off">
+  <select id="show" aria-label="Show">
+    <option value="all">All titles</option>
+    <option value="busy">Watching or downloading</option>
+    <option value="seed">Seeding</option>
+    <option value="part">Sharing a part</option>
+    <option value="off">Stopped</option>
+  </select>
+  <select id="sort" aria-label="Sort by">
+    <option value="activity">Sort: activity</option>
+    <option value="newest">Sort: newest</option>
+    <option value="name">Sort: name</option>
+    <option value="size">Sort: size on disk</option>
+    <option value="speed">Sort: upload speed</option>
+    <option value="uploaded">Sort: most uploaded</option>
+    <option value="ratio">Sort: ratio</option>
+    <option value="seeded">Sort: seeded longest</option>
+  </select>
+</div>
+<p class="err" id="err"></p>
+<p class="empty" id="note">Loading…</p>
+<div id="list"></div>
+<details>
+  <summary>Why does my tracker say "leeching"?</summary>
+  <p>A tracker lists you as seeding only when you have the <b>whole torrent</b>. If you watched part of a film, or one episode of a season pack, it lists you as leeching, even while you upload the parts you have.</p>
+  <p>Use <b>Download full copy</b> to get the rest. Downloading counts against your ratio unless the release is freeleech, and hit-and-run rules are your tracker's, so check them.</p>
+</details>
 </main>
 <script>
-const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
-const mb=n=>n>=1000?(n/1000).toFixed(2)+' GB':n+' MB';
-const rate=k=>(k/1000).toFixed(1)+' MB/s';
-function stateOf(t){
-  const s=String(t.state).replace('torrent_status.','');
-  if(t.readers>0)return t.down_kBps>0?['Streaming','live']:['Waiting for data','live'];
-  if(t.file_mb&&t.downloaded_mb>=t.file_mb)return['Downloaded','done'];
-  return['Paused',''];
+const $=id=>document.getElementById(id);
+const mb=n=>n>=1000?(n/1000).toFixed(n>=10000?1:2)+' GB':Math.round(n)+' MB';
+const rate=k=>k>=1000?(k/1000).toFixed(1)+' MB/s':Math.round(k)+' kB/s';
+function span(s){
+  s=Math.max(0,Math.round(s));
+  if(s<60)return 'under a minute';
+  const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  return d?d+' d'+(h?' '+h+' h':''):h?h+' h'+(m?' '+m+' min':''):m+' min';
+}
+const percent=(have,all)=>all?Math.min(100,Math.floor(have/all*100)):0;
+let limits=null;   // the seeding limits from Settings
+
+/** Everything the card says about one torrent. */
+function describe(t){
+  const pack=t.episodes>1, whole=pack?'whole pack':'full copy', pct=percent(t.have_mb,t.total_mb);
+  const left=Math.max(0,t.total_mb-t.have_mb);
+  const d={pack,whole,pct:t.complete?100:Math.min(99,pct),left};
+  const have=t.complete?'You have all of it':t.progress<1?'You have '+d.pct+'% of it':pack
+    ?'You have what you played, but not the whole pack'
+    :'You have the whole video, but not the other files in this torrent ('+mb(left)+')';
+  if(t.stopped){
+    d.cls='off';d.pill='Stopped';
+    d.say=({ratio:'It reached your ratio limit. ',time:'It reached your time limit. '}[t.stopped]||'')+'Nothing is being shared.';
+    d.rank=4;
+  }else if(String(t.state).includes('checking')){
+    d.cls='off';d.pill='Checking files';d.say='Checking what is on disk.';d.rank=1;
+  }else if(t.readers>0){
+    d.cls='busy';d.pill='Watching';d.say='You are watching it now. What has arrived is already being shared.';d.rank=0;
+  }else if(t.full&&!t.complete){
+    d.cls='busy';d.pill='Downloading';d.rank=0;
+    d.say=t.down_kBps>0?'Getting the '+whole+': '+mb(left)+' to go, about '+span(left*1000/t.down_kBps)+'.'
+      :'Getting the '+whole+': '+mb(left)+' to go. Waiting for peers.';
+  }else if(t.complete){
+    d.cls='seed';d.pill='Seeding';d.say=have+'. It is being shared.';d.rank=2;
+  }else{
+    d.cls='part';d.pill='Sharing '+d.pct+'%';d.rank=3;
+    d.say=have+'. That part is being shared; nothing more downloads unless you play it or get the '+whole+'.';
+  }
+  return d;
+}
+
+/** When this torrent will stop by itself. */
+function limitText(t){
+  if(t.stopped)return 'Resume shares it again, ignoring the limits.';
+  if(t.forced)return 'Keeps sharing until you stop it (limits are off for this one).';
+  if(!limits)return '';
+  const parts=[];
+  if(limits.hours)parts.push('after '+span(limits.hours*3600)+' of seeding ('+span(limits.hours*3600-t.seeded_s)+' to go)');
+  if(limits.ratio)parts.push('at ratio '+limits.ratio+' (now '+t.ratio.toFixed(2)+')');
+  if(!parts.length)return 'Keeps sharing until you stop or delete it.';
+  return 'Stops '+parts.join(' or ')+(t.full&&!t.complete?', once the download is done.':'.');
+}
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+const cards=new Map();   // infohash -> card. Kept between updates, so a button never vanishes under the pointer.
+function card(hash){
+  const c={root:el('div'),name:el('div','name'),sub:el('div','sub'),pill:el('div'),fill:el('i'),amount:el('div','amount'),
+    say:el('p','say'),meta:el('div','meta'),limit:el('p','limit'),
+    get:el('button','main'),cancel:el('button','','Cancel download'),toggle:el('button'),del:el('button','del','Delete')};
+  const top=el('div','top'),title=el('div'),bar=el('div','bar'),acts=el('div','acts');
+  title.append(c.name,c.sub);top.append(title,c.pill);bar.append(c.fill);
+  acts.append(c.get,c.cancel,c.toggle,c.del);
+  c.root.append(top,bar,c.amount,c.say,c.meta,c.limit,acts);
+  c.get.onclick=()=>{
+    const {t,d}=c;
+    if(confirm('Download the rest of "'+(d.pack?t.torrent:t.name)+'" ('+mb(d.left)+')?\n\nDisk space free: '+mb(t.free_mb)+'.\nDownloading counts against your ratio unless the release is freeleech.'))act(c,hash,'full');
+  };
+  c.cancel.onclick=()=>act(c,hash,'partial');
+  c.toggle.onclick=()=>act(c,hash,c.t.stopped?'resume':'stop');
+  c.del.onclick=()=>{
+    const {t}=c;
+    if(confirm('Delete "'+t.name+'" and its files ('+mb(t.have_mb)+')?\n\nYou stop seeding it. If your tracker expects you to seed it longer, that can count against you.'))act(c,hash,'delete');
+  };
+  $('list').append(c.root);cards.set(hash,c);
+  return c;
+}
+function facts(box,list){
+  box.replaceChildren(...list.map(([label,value])=>{const s=el('span');s.append(label+' ',el('b','',value));return s}));
+}
+function fill(c,t){
+  const d=describe(t);c.t=t;c.d=d;
+  c.name.textContent=d.pack&&t.played>1?t.torrent:t.name;
+  c.sub.textContent=d.pack?(t.played>1?t.played+' of '+t.episodes+' episodes played':'From a pack of '+t.episodes+' episodes'):'';
+  c.pill.textContent=d.pill;c.pill.className='pill '+d.cls;
+  c.root.className='item '+d.cls;
+  c.fill.style.width=d.pct+'%';
+  c.amount.replaceChildren(el('b','',mb(t.have_mb)),' of '+mb(t.total_mb)+' on disk · '+d.pct+'%');
+  c.say.textContent=d.say;
+  const list=[['Downloading',rate(t.down_kBps)],['Uploading',rate(t.up_kBps)],['Uploaded',mb(t.uploaded_mb)],['Ratio',t.ratio.toFixed(2)],['Seeded',span(t.seeded_s)],['Peers',String(t.peers)]];
+  facts(c.meta,list);
+  c.limit.textContent=limitText(t);
+  c.get.hidden=t.complete||(t.full&&!t.stopped);
+  c.get.textContent='Download '+d.whole+' · '+mb(d.left);
+  c.cancel.hidden=t.complete||!t.full||!!t.stopped;
+  c.toggle.textContent=t.stopped?'Resume sharing':'Stop sharing';
+}
+const buttons=c=>[c.get,c.cancel,c.toggle,c.del];
+async function act(c,hash,action){
+  buttons(c).forEach(b=>b.disabled=true);
+  try{
+    const r=await fetch('/torrent',{method:'POST',body:JSON.stringify({action,hash})});
+    if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error);
+    $('err').textContent='';
+  }catch(e){
+    $('err').textContent=e.message&&e.message.includes('disk space')?e.message
+      :'That did not work. Open this page as http://127.0.0.1 and check that the engine is running.';
+    $('err').scrollIntoView({block:'nearest'});
+  }
+  await tick();
+  buttons(c).forEach(b=>b.disabled=false);
+}
+const SORTS={
+  activity:(a,b)=>a.d.rank-b.d.rank||b.t.added-a.t.added,     // busy ones first, then the newest
+  newest:(a,b)=>b.t.added-a.t.added,
+  name:(a,b)=>a.t.name.localeCompare(b.t.name,undefined,{numeric:true,sensitivity:'base'}),
+  size:(a,b)=>b.t.have_mb-a.t.have_mb,
+  speed:(a,b)=>b.t.up_kBps-a.t.up_kBps,
+  uploaded:(a,b)=>b.t.uploaded_mb-a.t.uploaded_mb,
+  ratio:(a,b)=>b.t.ratio-a.t.ratio,
+  seeded:(a,b)=>b.t.seeded_s-a.t.seeded_s,
+};
+const words=s=>s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);     // release names use dots for spaces
+/** Applies the search box, the filter and the sort order. Cards are placed with CSS, never moved in the page. */
+function arrange(){
+  const wanted=words($('q').value), show=$('show').value;
+  const sorted=[...cards.values()].sort((a,b)=>SORTS[$('sort').value](a,b)||b.t.added-a.t.added);
+  let visible=0;
+  sorted.forEach((c,i)=>{
+    const name=words(c.t.name+' '+c.t.torrent).join(' ');
+    c.root.hidden=!(wanted.every(w=>name.includes(w))&&(show==='all'||c.d.cls===show));
+    c.root.style.order=i;
+    if(!c.root.hidden)visible++;
+  });
+  $('tools').hidden=!cards.size;
+  if(cards.size)$('note').textContent=visible?'':'No title matches.';
+}
+$('sort').value=localStorage.getItem('sort');
+if(!$('sort').value)$('sort').value='activity';
+$('q').oninput=arrange;$('show').onchange=arrange;
+$('sort').onchange=()=>{localStorage.setItem('sort',$('sort').value);arrange()};
+function summary(list){
+  if(!list.length){$('sum').replaceChildren();return}
+  const total=key=>list.reduce((n,t)=>n+t[key],0);
+  facts($('sum'),[['Sharing',list.filter(t=>!t.stopped).length+' of '+list.length],['Up',rate(total('up_kBps'))],
+    ['Down',rate(total('down_kBps'))],['On disk',mb(total('have_mb'))],['Free',mb(list[0].free_mb)]]);
 }
 async function tick(){
-  const el=document.getElementById('list');
   try{
-    const d=await (await fetch('/engine-status')).json(), ks=Object.keys(d);
-    el.innerHTML=ks.length?ks.map(k=>{
-      const t=d[k],[label,cls]=stateOf(t),pct=Math.min(100,t.file_mb?t.downloaded_mb/t.file_mb*100:0);
-      return `<div class="item ${cls==='done'?'done':''}"><div class="top"><div class="name">${esc(t.name)}</div><div class="state ${cls}">${label}</div></div>
-        <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
-        <div class="meta"><span><b>${mb(t.downloaded_mb)}</b> of ${mb(t.file_mb)}</span><span>Down <b>${rate(t.down_kBps)}</b></span><span>Up <b>${rate(t.up_kBps)}</b></span><span><b>${t.peers}</b> peers</span><span><b>${t.seeds}</b> seeds</span></div></div>`;
-    }).join(''):'<p class="empty">Nothing yet. Play something in Stremio and it shows up here.</p>';
-  }catch(e){el.innerHTML='<p class="empty">The engine is not running.</p>'}
+    const [r,l]=await Promise.all([fetch('/engine-status'),fetch('/seeding')]);
+    if(!r.ok)throw 0;
+    const d=await r.json();
+    limits=l.ok?await l.json():null;
+    for(const [hash,t] of Object.entries(d))fill(cards.get(hash)||card(hash),t);
+    for(const [hash,c] of cards)if(!d[hash]){c.root.remove();cards.delete(hash)}
+    summary(Object.values(d));
+    if(!cards.size)$('note').textContent='Nothing yet. Play something in Stremio and it shows up here.';
+    arrange();
+  }catch(e){
+    for(const c of cards.values())c.root.remove();
+    cards.clear();summary([]);$('tools').hidden=true;$('note').textContent='The engine is not running.';
+  }
 }
 tick();setInterval(tick,2000);
 </script></body></html>

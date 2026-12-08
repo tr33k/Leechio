@@ -1,9 +1,15 @@
 """Streaming torrent engine built on libtorrent (genuine, unmodified client identity).
 
 POST /add?idx=<file index>[&peer=host:port]   body = .torrent bytes   -> adds torrent, only wanted file downloads
+POST /stop|/start|/remove?hash=<infohash>     stop seeding, seed again (ignoring the limits), or delete with data
+POST /full|/partial?hash=<infohash>           download the whole torrent, or give that up again
+GET  /settings, POST /settings                 seeding limits: upload_kBps, hours, ratio (0 = no limit)
 GET  /stream/<infohash>/<idx>/<name>          HTTP Range streaming; the pieces the player is reading are
                                               given download deadlines, so seeking jumps the queue
-GET  /status                                  JSON for debugging
+GET  /status                                  JSON, one entry per torrent
+
+Every torrent stays loaded, and seeds what it has, until it is stopped, deleted or reaches a limit. That holds
+across restarts: resume data and a small .json per torrent are kept in <downloads>/.state.
 
 Listens on 127.0.0.1 only. The passkeyed tracker URLs stay inside this process.
 """
@@ -11,6 +17,7 @@ import collections
 import json
 import os
 import select
+import shutil
 import socket
 import sys
 import threading
@@ -33,6 +40,7 @@ TUNE = {'window_mb': float(os.environ.get('ENGINE_WINDOW_MB', '8')), 'dl_step_ms
 STALL_SECONDS = 180            # give up on a connection if no piece arrives for this long
 START_BYTES = 8 * 1024 * 1024  # what a player needs at hand to start from a position (first play, seek)
 IDLE_GRACE = 3                 # seconds without a reader before downloading stops; players reconnect constantly
+SPARE_BYTES = 500 * 10**6      # free disk space a full download must leave
 MIME = {'mkv': 'video/x-matroska', 'mp4': 'video/mp4', 'm4v': 'video/mp4', 'avi': 'video/x-msvideo',
         'mov': 'video/quicktime', 'webm': 'video/webm', 'ts': 'video/mp2t'}
 
@@ -57,6 +65,209 @@ def log(*a):
 
 
 STATE = os.path.join(DL, '.state'); os.makedirs(STATE, exist_ok=True)
+SEED_FILE = os.path.join(STATE, 'seeding.json')
+SEED = {'upload_kBps': 0, 'hours': 0, 'ratio': 0}      # 0 = no limit
+metas = {}     # infohash -> what is remembered about a torrent besides libtorrent's resume data
+
+
+def write_file(path, data):
+    """Replaces a file in one step, so a killed engine never leaves half of one."""
+    with open(path + '.tmp', 'wb') as f:
+        f.write(data)
+    os.replace(path + '.tmp', path)
+
+
+def read_json(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            value = json.load(f)
+        return value if isinstance(value, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def new_meta():
+    # stopped: None, 'user', 'ratio' or 'time'.  forced: seed regardless of the limits.
+    # full: the user asked for the whole torrent, not only what gets played.
+    return {'files': [], 'seeded': 0.0, 'stopped': None, 'forced': False, 'full': False}
+
+
+def save_meta(ih):
+    write_file(os.path.join(STATE, ih + '.json'), json.dumps(metas[ih]).encode())
+
+
+def set_seeding(values):
+    changed = {}
+    for k in SEED:
+        if k in values:
+            v = float(values[k])
+            if not 0 <= v <= 1e6:           # also refuses NaN
+                raise ValueError(f'{k} out of range')
+            changed[k] = v
+    SEED.update(changed)
+    ses.apply_settings({'upload_rate_limit': int(SEED['upload_kBps'] * 1000)})
+
+
+def ratio_of(s):
+    """Uploaded / downloaded. A partial download counts what was actually fetched."""
+    base = max(s.all_time_download, s.total_done)
+    return s.all_time_upload / base if base else 0.0
+
+
+def limit_reached(meta, s):
+    if SEED['ratio'] and ratio_of(s) >= SEED['ratio']:
+        return 'ratio'
+    if SEED['hours'] and meta['seeded'] >= SEED['hours'] * 3600:
+        return 'time'
+    return None
+
+
+def stop_torrent(ih, reason):            # call with tors_lock held
+    handles[ih].pause()
+    metas[ih].update(stopped=reason, forced=False)
+    save_meta(ih)
+    handles[ih].save_resume_data(lt.torrent_handle.save_info_dict)
+    log('stopped seeding', ih, f'({reason})')
+
+
+def start_torrent(ih, forced):           # call with tors_lock held
+    handles[ih].resume()
+    metas[ih].update(stopped=None, forced=forced)
+    save_meta(ih)
+    log('seeding', ih)
+
+
+def police(elapsed):
+    """Counts seeding time and applies the limits. Nothing is stopped while someone is watching it, or while a
+    full copy the user asked for is still downloading."""
+    with tors_lock:
+        for ih, h in handles.items():
+            meta, s = metas[ih], h.status()
+            fetching = meta['full'] and not s.is_seeding
+            if not meta['stopped'] and not fetching:
+                meta['seeded'] += elapsed
+            watched = any(t.readers for k, t in tors.items() if k.startswith(ih + ':'))
+            if watched or fetching or meta['forced'] or meta['stopped'] == 'user':
+                continue
+            reason = limit_reached(meta, s)
+            if reason and not meta['stopped']:
+                stop_torrent(ih, reason)
+            elif meta['stopped'] and not reason:   # the limit was raised or removed
+                start_torrent(ih, False)
+
+
+def download_full(ih):                   # call with tors_lock held
+    """Fetches every file of the torrent. Returns what is wrong, or None once it is under way."""
+    h = handles[ih]
+    ti = h.torrent_file()
+    need = ti.total_size() - h.status().total_done
+    free = shutil.disk_usage(DL).free
+    if need > free - SPARE_BYTES:
+        return f'Not enough disk space: it needs {need / 1e9:.1f} GB and {free / 1e9:.1f} GB is free.'
+    everything = [4] * ti.num_files()
+    h.prioritize_files(everything)
+    for _ in range(100):                 # applied in the background, see want_file
+        if h.get_file_priorities() == everything:
+            break
+        time.sleep(0.05)
+    h.prioritize_pieces([4] * ti.num_pieces())
+    metas[ih]['full'] = True
+    start_torrent(ih, metas[ih]['forced'])
+    h.save_resume_data(lt.torrent_handle.save_info_dict)
+    h.force_reannounce()                 # it may have no peers left to fetch from
+    log('downloading the full copy', ih, f'{need / 1e9:.2f} GB to go')
+    return None
+
+
+def cancel_full(ih):                     # call with tors_lock held
+    """Stops fetching the rest. What has arrived stays, and keeps seeding."""
+    h = handles[ih]
+    metas[ih]['full'] = False
+    h.prioritize_pieces([0] * h.torrent_file().num_pieces())
+    for key, t in tors.items():
+        if key.startswith(ih + ':'):
+            with t.lock:
+                if t.readers:
+                    t._apply()           # a player that is watching still gets its pieces
+    save_meta(ih)
+    h.save_resume_data(lt.torrent_handle.save_info_dict)
+
+
+def delete_torrent(ih):
+    """Removes a torrent together with its downloaded data. False if there is no such torrent."""
+    with tors_lock:
+        h = handles.pop(ih, None)
+        if not h:
+            return False
+        for k in [k for k in tors if k.startswith(ih + ':')]:
+            tors.pop(k).gone = True
+        metas.pop(ih, None)
+        ses.remove_torrent(h, lt.session.delete_files)
+        for ext in ('.resume', '.json'):
+            try: os.remove(os.path.join(STATE, ih + ext))
+            except OSError: pass
+    log('deleted', ih)
+    return True
+
+
+def load_saved():
+    """Brings back every torrent from earlier runs, so that they seed again. Nothing is downloaded."""
+    for name in os.listdir(STATE):
+        if not name.endswith('.resume'):
+            continue
+        try:
+            with open(os.path.join(STATE, name), 'rb') as f:
+                p = lt.read_resume_data(f.read())
+            ti = p.ti
+            ih = str(ti.info_hashes().v1)
+            meta = {**new_meta(), **read_json(os.path.join(STATE, ih + '.json'))}
+            meta['files'] = meta['files'] or [i for i, prio in enumerate(p.file_priorities) if prio]
+            p.save_path = DL
+            p.flags &= ~lt.torrent_flags.auto_managed
+            if meta['stopped']:
+                p.flags |= lt.torrent_flags.paused
+            else:
+                p.flags &= ~lt.torrent_flags.paused
+            # upload only, until a player asks; a full copy that was asked for carries on
+            p.piece_priorities = [4 if meta['full'] else 0] * ti.num_pieces()
+            h = ses.add_torrent(p)
+            with tors_lock:
+                handles[ih] = h
+                metas[ih] = meta
+                for idx in meta['files']:
+                    tors[f'{ih}:{idx}'] = Tor(h, ti, idx)
+            log('loaded', ih, ti.name(), f'stopped ({meta["stopped"]})' if meta['stopped'] else 'seeding')
+        except Exception as e:  # noqa: BLE001
+            log('could not load', name, e)
+
+
+def episode_count(ti):
+    """How many videos of a similar size the torrent holds: more than one means a pack, not a film with extras."""
+    fs = ti.files()
+    sizes = [fs.file_size(i) for i in range(ti.num_files()) if fs.file_path(i).rsplit('.', 1)[-1].lower() in MIME]
+    return sum(1 for x in sizes if x >= max(sizes) * 0.3) if sizes else 0
+
+
+def status_of(ih, h, meta, files):
+    s = h.status()
+    ti = h.torrent_file()
+    progress = h.file_progress()
+    done = sum(progress[t.idx] for t in files)       # played files only: a season pack is one torrent
+    size = sum(t.size for t in files)
+    total = ti.total_size()
+    episodes = episode_count(ti)
+    name = os.path.basename(files[0].path) if len(files) == 1 else s.name
+    return {'name': name, 'torrent': s.name, 'episodes': episodes, 'played': len(files),
+            'state': str(s.state), 'progress': round(done / size, 4) if size else 0,
+            'down_kBps': s.download_rate // 1000, 'up_kBps': s.upload_rate // 1000,
+            'peers': s.num_peers, 'seeds': s.num_seeds, 'readers': sum(len(t.readers) for t in files),
+            'downloaded_mb': round(done / 1e6), 'file_mb': round(size / 1e6),
+            'have_mb': round(s.total_done / 1e6), 'total_mb': round(total / 1e6),
+            'complete': s.is_seeding, 'full': meta['full'],
+            'free_mb': round(shutil.disk_usage(DL).free / 1e6),
+            'uploaded_mb': round(s.all_time_upload / 1e6, 1), 'ratio': round(ratio_of(s), 3),
+            'seeded_s': int(meta['seeded']), 'added': s.added_time,
+            'stopped': meta['stopped'], 'forced': meta['forced']}
 
 
 recent = collections.OrderedDict()     # (infohash, piece) -> its bytes, or None if reading it failed
@@ -77,7 +288,7 @@ def piece_data(h, piece):
 
 
 def pump_alerts():
-    saved = time.time()
+    saved = ticked = time.time()
     while True:
         ses.wait_for_alert(500)
         for a in ses.pop_alerts():
@@ -89,25 +300,31 @@ def pump_alerts():
                     recent_cv.notify_all()
             elif isinstance(a, lt.save_resume_data_alert):
                 try:
-                    with open(os.path.join(STATE, str(a.handle.info_hashes().v1) + '.resume'), 'wb') as f:
-                        f.write(lt.write_resume_data_buf(a.params))
+                    ih = str(a.handle.info_hashes().v1)
+                    with tors_lock:
+                        if ih in handles:
+                            write_file(os.path.join(STATE, ih + '.resume'), lt.write_resume_data_buf(a.params))
                 except Exception as e:  # noqa: BLE001
                     log('resume save failed', e)
-        if time.time() - saved >= 20:
-            saved = time.time()
-            with tors_lock:
-                hs = [t.h for t in tors.values()]
-            for h in hs:
-                try: h.save_resume_data(lt.torrent_handle.save_info_dict)
-                except Exception: pass
-
-
-threading.Thread(target=pump_alerts, daemon=True).start()
+        try:
+            if time.time() - ticked >= 1:
+                now = time.time()
+                police(now - ticked)
+                ticked = now
+            if time.time() - saved >= 20:
+                saved = time.time()
+                with tors_lock:
+                    for ih, h in handles.items():
+                        h.save_resume_data(lt.torrent_handle.save_info_dict)
+                        save_meta(ih)
+        except Exception as e:  # noqa: BLE001
+            log('upkeep failed', e)
 
 
 class Tor:
     def __init__(self, h, ti, idx):
         self.h, self.ti, self.idx = h, ti, idx
+        self.ih = str(ti.info_hashes().v1)
         fs = ti.files()
         self.off = fs.file_offset(idx)
         self.size = fs.file_size(idx)
@@ -117,7 +334,11 @@ class Tor:
         self.last = (self.off + self.size - 1) // self.plen
         self.readers = {}      # connection id -> what that request is doing
         self.idle_timer = None
+        self.gone = False      # deleted while a player may still be connected
         self.lock = threading.Lock()
+
+    def _full(self):
+        return metas.get(self.ih, {}).get('full', False)
 
     def _window(self):
         """How many pieces ahead of a reader get deadlines."""
@@ -165,6 +386,8 @@ class Tor:
             for r in readers:
                 keep.update(range(r['piece'], min(r['piece'] + bufp, self.last) + 1))
             keep.update(range(max(self.first, self.last - 1), self.last + 1))  # mkv index at the end
+            if self._full():
+                keep.update(range(self.first, self.last + 1))
 
         prios = [0] * (self.last - self.first + 1)
         for pc in keep:
@@ -195,6 +418,9 @@ class Tor:
             r.update(fresh=fresh, blocked=blocked, applied=(piece, fresh, blocked))
             self._apply()
         if new:
+            with tors_lock:
+                if self.ih in metas and metas[self.ih]['stopped']:
+                    start_torrent(self.ih, False)  # playing it again puts it back to seeding
             st = self.h.status()
             if st.num_peers == 0 and st.state in (lt.torrent_status.finished, lt.torrent_status.seeding):
                 self.h.force_reannounce()          # nothing left to fetch had dropped every peer: ask the tracker again
@@ -211,11 +437,13 @@ class Tor:
                 self.idle_timer.start()
 
     def _stop(self):
-        """Nobody is watching: stop downloading. Data already fetched stays on disk."""
+        """Nobody is watching: stop downloading, unless a full copy was asked for. Data fetched stays on disk."""
         with self.lock:
-            if not self.readers:
+            if not self.readers and not self.gone:
                 self.h.clear_piece_deadlines()
-                self.h.prioritize_pieces([(pc, 0) for pc in range(self.first, self.last + 1)])
+                rest = 4 if self._full() else 0
+                self.h.prioritize_pieces([(pc, rest) for pc in range(self.first, self.last + 1)])
+                self.h.save_resume_data(lt.torrent_handle.save_info_dict)   # keep what was just fetched
 
 
 def want_file(h, idx, pieces):
@@ -242,13 +470,7 @@ def add(raw, idx, peers):
             t = tors[key] = Tor(handles[ih], ti, idx)
             log('added file', ih, ti.name(), f'file {idx}', f'{t.size / 1e9:.2f} GB')
         else:
-            rf = os.path.join(STATE, ih + '.resume')
-            if os.path.exists(rf):
-                with open(rf, 'rb') as f:
-                    p = lt.read_resume_data(f.read())
-                log('resuming from saved state', ih)
-            else:
-                p = lt.add_torrent_params()
+            p = lt.add_torrent_params()
             p.ti = ti
             p.save_path = DL
             p.flags &= ~lt.torrent_flags.auto_managed   # we decide what runs
@@ -257,9 +479,14 @@ def add(raw, idx, peers):
             h.prioritize_files([0] * ti.num_files())     # nothing but the video file being played
             want_file(h, idx, [0] * ti.num_pieces())     # nothing is fetched until a player asks
             handles[ih] = h
+            metas[ih] = new_meta()
             t = Tor(h, ti, idx)
             tors[key] = t
             log('added', ih, ti.name(), f'file {idx}', f'{t.size / 1e9:.2f} GB', f'piece {t.plen}')
+        if idx not in metas[ih]['files']:
+            metas[ih]['files'].append(idx)
+            save_meta(ih)
+            t.h.save_resume_data(lt.torrent_handle.save_info_dict)    # remembered even if killed right away
     for peer in peers:
         host, port = peer.rsplit(':', 1)
         t.h.connect_peer((host, int(port)))
@@ -302,18 +529,34 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
         raw = self.rfile.read(int(self.headers.get('content-length', 0)))
-        if u.path == '/remove':  # ?hash=<infohash>  removes the torrent AND its downloaded data
+        if self.headers.get('origin'):      # only the addon talks to the engine, never a web page
+            return self.send_json({'error': 'forbidden'}, 403)
+        if u.path in ('/full', '/partial'):
             ih = q.get('hash', [''])[0]
             with tors_lock:
-                for k in [k for k in tors if k.split(':')[0] == ih]:
-                    tors.pop(k)
-                h = handles.pop(ih, None)
-            if not h:
-                return self.send_json({'error': 'unknown'}, 404)
-            ses.remove_torrent(h, lt.session.delete_files)
-            try: os.remove(os.path.join(STATE, ih + '.resume'))
-            except OSError: pass
-            return self.send_json({'removed': ih})
+                if ih not in handles:
+                    return self.send_json({'error': 'unknown'}, 404)
+                problem = download_full(ih) if u.path == '/full' else cancel_full(ih)
+            return self.send_json({'error': problem} if problem else {'ok': ih}, 409 if problem else 200)
+        if u.path in ('/stop', '/start', '/remove'):
+            ih = q.get('hash', [''])[0]
+            if u.path == '/remove':
+                found = delete_torrent(ih)
+            else:
+                with tors_lock:
+                    found = ih in handles
+                    if found and u.path == '/stop':
+                        stop_torrent(ih, 'user')
+                    elif found:
+                        start_torrent(ih, True)     # asked for by hand: the limits do not apply
+            return self.send_json({'ok': ih} if found else {'error': 'unknown'}, 200 if found else 404)
+        if u.path == '/settings':
+            try:
+                set_seeding(json.loads(raw or b'{}'))
+            except (ValueError, TypeError) as e:
+                return self.send_json({'error': str(e)}, 400)
+            write_file(SEED_FILE, json.dumps(SEED).encode())
+            return self.send_json(SEED)
         if u.path == '/tune':   # {"window_mb":8,"dl_step_ms":300,"lt":{"whole_pieces_threshold":2}}
             try:
                 d = json.loads(raw or b'{}')
@@ -339,17 +582,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         parts = [urllib.parse.unquote(x) for x in u.path.split('/') if x]
         if u.path == '/status':
-            out = {}
             with tors_lock:
-                items = list(tors.items())
-            for ih, t in items:
-                s = t.h.status()
-                done = t.h.file_progress()[t.idx]     # this file only: a season pack is one torrent
-                out[ih] = {'name': os.path.basename(t.path), 'state': str(s.state), 'progress': round(done / t.size, 4),
-                           'down_kBps': s.download_rate // 1000, 'up_kBps': s.upload_rate // 1000,
-                           'peers': s.num_peers, 'seeds': s.num_seeds, 'readers': len(t.readers),
-                           'downloaded_mb': round(done / 1e6), 'file_mb': round(t.size / 1e6)}
+                out = {ih: status_of(ih, h, metas[ih], [t for k, t in tors.items() if k.startswith(ih + ':')])
+                       for ih, h in handles.items()}
             return self.send_json(out)
+        if u.path == '/settings':
+            return self.send_json(SEED)
         if len(parts) >= 3 and parts[0] == 'stream':
             t = tors.get(f'{parts[1]}:{parts[2]}')
             if not t:
@@ -393,7 +631,7 @@ class Handler(BaseHTTPRequestHandler):
         pos, last_progress = start, time.time()
         t_req, first_logged, waiting_since, flushed = time.time(), False, None, 0
         try:
-            while pos <= end:
+            while pos <= end and not t.gone:
                 pc = (t.off + pos) // t.plen
                 have = t.h.have_piece(pc)
                 t.update(cid, t.off + pos, pos - start, not have)
@@ -432,6 +670,9 @@ class Handler(BaseHTTPRequestHandler):
                 last_progress = time.time()
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
+        except RuntimeError:
+            if not t.gone:        # a torrent deleted mid-read makes libtorrent raise
+                raise
         finally:
             if pos <= end:
                 self.close_connection = True       # the response is incomplete, so the connection cannot be reused
@@ -458,4 +699,11 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == '__main__':
     log(f'libtorrent {lt.__version__} | local port {PORT} | peers on :{LISTEN} | data {DL}')
-    Server(('127.0.0.1', PORT), Handler).serve_forever()
+    server = Server(('127.0.0.1', PORT), Handler)
+    try:
+        set_seeding(read_json(SEED_FILE))
+    except (ValueError, TypeError) as e:
+        log('ignoring bad seeding settings:', e)
+    load_saved()
+    threading.Thread(target=pump_alerts, daemon=True).start()
+    server.serve_forever()

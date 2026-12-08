@@ -79,4 +79,25 @@ async function status() {
   return res ? res.json() : null;
 }
 
-module.exports = { start, proxyPlay, status, state };
+/** A request to the engine's control API: { status, body }, or null if it is not reachable. */
+async function call(path, options) {
+  const res = await fetch(`${URL_}${path}`, options).catch(() => null);
+  return res ? { status: res.status, body: await res.json() } : null;
+}
+
+/** Reads the seeding limits, or saves `values` and returns them. */
+const seeding = (values) => call('/settings', values && { method: 'POST', body: JSON.stringify(values) });
+
+const ACTIONS = { stop: 'stop', resume: 'start', delete: 'remove', full: 'full', partial: 'partial' };
+
+/** Stops, resumes or deletes one torrent, or starts and cancels the download of its full copy. */
+function control(action, infoHash) {
+  if (action === 'delete') {
+    for (const key of added.keys()) if (key.startsWith(`${infoHash}:`)) added.delete(key);
+  }
+  return call(`/${ACTIONS[action]}?hash=${infoHash}`, { method: 'POST' });
+}
+
+const isAction = (action) => Object.hasOwn(ACTIONS, action);
+
+module.exports = { start, proxyPlay, status, seeding, control, isAction, state };

@@ -2,7 +2,8 @@
 // HTTP routes.
 //
 //   /configure, /save, /check          first-time setup page and its API          (this PC only)
-//   /status, /engine-status            what is downloading                         (this PC only)
+//   /status, /engine-status            what is downloading and seeding             (this PC only)
+//   /seeding, /torrent                 seeding limits; stop, resume or delete      (this PC only)
 //   /autostart                         start-with-computer switch                  (this PC only)
 //   /<token>/manifest.json             the Stremio addon manifest
 //   /<token>/stream/<type>/<id>.json   streams for a movie or episode
@@ -14,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const pkg = require('../package.json');
 const { WEB_DIR } = require('./config');
-const { readBody, sendJson, sendHtml, sendText, isLocalRequest, isLoopbackHost, stripV4Prefix } = require('./http');
+const { readBody, sendJson, sendHtml, sendText, isLocalRequest, isLoopbackHost, isOwnPage, stripV4Prefix } = require('./http');
 const { buildStreams } = require('./streams');
 const { pickVideo, pickEpisode } = require('./files');
 const { createSettings, updateSettings, publicView } = require('./settings');
@@ -28,7 +29,7 @@ const STREAM_TYPES = new Set(['movie', 'series', 'anime']);
 const STREAM_ID = /^(tt\d+(:\d+:\d+)?|kitsu:\d+(:\d+)?)$/;
 
 /** Pages of the addon itself. A token in the path means a Stremio install; these have none. */
-const LOCAL_ONLY = new Set(['/save', '/check', '/status', '/engine-status', '/configure', '/autostart']);
+const LOCAL_ONLY = new Set(['/save', '/check', '/status', '/engine-status', '/configure', '/autostart', '/seeding', '/torrent']);
 
 const manifest = (configured) => ({
   id: 'community.torrentleech.private',
@@ -46,7 +47,20 @@ function createServer({ store }) {
   const page = (name) => fs.readFileSync(path.join(WEB_DIR, name), 'utf8');
   const pages = { configure: page('configure.html'), status: page('status.html') };
 
+  /** Passes on what the engine answered. */
+  const sendEngine = (res, reply) => (reply ? sendJson(res, reply.body, reply.status) : sendJson(res, {}, 502));
+
+  async function seedingRoutes(req, res, url) {
+    if (url === '/seeding' && req.method === 'GET') return sendEngine(res, await engine.seeding());
+    if (req.method !== 'POST' || !isOwnPage(req)) return sendJson(res, { error: 'forbidden' }, 403);
+    const body = JSON.parse(await readBody(req));
+    if (url === '/seeding') return sendEngine(res, await engine.seeding(body));
+    if (!engine.isAction(body.action) || !/^[0-9a-f]{40}$/.test(body.hash)) return sendJson(res, { error: 'bad request' }, 400);
+    return sendEngine(res, await engine.control(body.action, body.hash));
+  }
+
   async function setupRoutes(req, res, url) {
+    if (url === '/seeding' || url === '/torrent') return seedingRoutes(req, res, url);
     if (url === '/save' && req.method === 'POST') {
       const settings = createSettings(JSON.parse(await readBody(req)));
       if (!settings) return sendJson(res, { error: 'missing fields' }, 400);

@@ -15,6 +15,27 @@ const get = (port, headers = {}) => new Promise((resolve, reject) => {
   }).on('error', reject);
 });
 
+test('ids that are not Stremio ids never reach the tracker', async (t) => {
+  const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'tl-server-')));
+  const token = store.create({ rss: 'abc' });
+  const server = createServer({ store });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}/${token}`;
+  const real = globalThis.fetch;
+  const outgoing = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    outgoing.push(String(url));
+    throw new Error('no network in tests');
+  });
+
+  for (const bad of ['movie/tt1%3Fx=1.json', 'movie/..%23.json', 'other/tt1375666.json', 'series/kitsu:abc.json']) {
+    assert.deepEqual(await (await real(`${base}/stream/${bad}`)).json(), { streams: [] });
+  }
+  assert.equal((await real(`${base}/play/1%3Fx/video.mkv`)).status, 404);
+  assert.deepEqual(outgoing, []);
+});
+
 test('the setup page opens the saved settings, but only for a loopback host name', async (t) => {
   const store = openStore(fs.mkdtempSync(path.join(os.tmpdir(), 'tl-server-')));
   const server = createServer({ store });

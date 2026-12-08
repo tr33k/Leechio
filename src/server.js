@@ -23,6 +23,10 @@ const engine = require('./engine/client');
 const autostart = require('./autostart');
 const { log } = require('./log');
 
+/** What Stremio may ask streams for. These ids end up inside tracker and metadata URLs. */
+const STREAM_TYPES = new Set(['movie', 'series', 'anime']);
+const STREAM_ID = /^(tt\d+(:\d+:\d+)?|kitsu:\d+(:\d+)?)$/;
+
 /** Pages of the addon itself. A token in the path means a Stremio install; these have none. */
 const LOCAL_ONLY = new Set(['/save', '/check', '/status', '/engine-status', '/configure', '/autostart']);
 
@@ -83,6 +87,7 @@ function createServer({ store }) {
       return sendText(res, 503, 'The streaming engine is not set up. Run "npm run setup" in the addon folder, then restart.');
     }
     const cfg = store.get(token); // also validates the token
+    if (!/^\d+$/.test(fid)) return sendText(res, 404, 'No such release.');
     let torrent = tl.cachedTorrent(fid);
     if (!torrent) {
       // After a restart the release list is empty. The download URL only needs the id; the file name is cosmetic.
@@ -102,8 +107,10 @@ function createServer({ store }) {
       case 'configure': return sendHtml(res, pages.configure);
       case 'settings': return sendJson(res, publicView(store.get(token)));
       case 'stream': {
-        const [type, file] = rest;
-        const streams = await buildStreams({ cfg: store.get(token), type, id: file.replace(/\.json$/, ''), base: `http://${req.headers.host}`, token });
+        const [type, file = ''] = rest;
+        const id = file.replace(/\.json$/, '');
+        if (!STREAM_TYPES.has(type) || !STREAM_ID.test(id)) return sendJson(res, { streams: [] });
+        const streams = await buildStreams({ cfg: store.get(token), type, id, base: `http://${req.headers.host}`, token });
         return sendJson(res, { streams, cacheMaxAge: 60 });
       }
       case 'play': return play(req, res, token, rest[0]);

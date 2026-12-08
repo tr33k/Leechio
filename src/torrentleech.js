@@ -102,11 +102,11 @@ async function search(cfg, query) {
  */
 function searchImdb(cfg, imdb, categories = [], maxPages = 6) {
   const cats = categories.length ? `/categories/${categories.join(',')}` : '';
-  return searchPages(cfg, `imdbID/${imdb}${cats}`, maxPages);
+  return searchPages(cfg, `imdbID/${encodeURIComponent(imdb)}${cats}`, maxPages);
 }
 
 /** Search by AniList id, which is how TorrentLeech tags anime. */
-const searchAnime = (cfg, anilist, maxPages = 4) => searchPages(cfg, `animeID/${anilist}`, maxPages);
+const searchAnime = (cfg, anilist, maxPages = 4) => searchPages(cfg, `animeID/${Number(anilist)}`, maxPages);
 
 async function searchPages(cfg, path, maxPages) {
   const all = new Map();
@@ -123,7 +123,7 @@ async function searchPages(cfg, path, maxPages) {
 /** Downloads and parses the .torrent of a release (cached). The raw bytes are kept for the engine. */
 async function getTorrent(cfg, release) {
   if (torrentCache.has(release.fid)) return torrentCache.get(release.fid);
-  const res = await fetch(`${BASE}/rss/download/${release.fid}/${cfg.rss}/${encodeURIComponent(release.filename)}`, {
+  const res = await fetch(`${BASE}/rss/download/${encodeURIComponent(release.fid)}/${cfg.rss}/${encodeURIComponent(release.filename)}`, {
     headers: { 'user-agent': USER_AGENT },
   });
   if (!res.ok) throw new Error(`download ${release.fid}: ${res.status}`);

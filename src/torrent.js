@@ -37,7 +37,7 @@ function parseTorrent(buf) {
 
   const root = parse(0);
   if (infoStart < 0) throw new Error('not a torrent');
-  const infoHash = crypto.createHash('sha1').update(buf.subarray(infoStart, infoEnd)).digest('hex');
+  const infoHash = crypto.createHash('sha1').update(buf.subarray(infoStart, infoEnd)).digest('hex'); // NOSONAR: BitTorrent defines the infohash as SHA-1
   const str = (b) => (b ? b.toString('utf8') : undefined);
   const announce = str(root.announce);
   const announceList = (root['announce-list'] || []).flat().map(str);

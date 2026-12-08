@@ -457,5 +457,5 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == '__main__':
-    log(f'libtorrent {lt.__version__} | http://127.0.0.1:{PORT} | peers on :{LISTEN} | data {DL}')
+    log(f'libtorrent {lt.__version__} | local port {PORT} | peers on :{LISTEN} | data {DL}')
     Server(('127.0.0.1', PORT), Handler).serve_forever()

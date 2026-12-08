@@ -202,9 +202,10 @@ function arrange(){
   let visible=0;
   sorted.forEach((c,i)=>{
     const name=words(c.t.name+' '+c.t.torrent).join(' ');
-    c.root.hidden=!(wanted.every(w=>name.includes(w))&&(show==='all'||c.d.cls===show));
+    const match=wanted.every(w=>name.includes(w))&&(show==='all'||c.d.cls===show);
+    c.root.hidden = !match;
     c.root.style.order=i;
-    if(!c.root.hidden)visible++;
+    if(match)visible++;
   });
   $('tools').hidden=!cards.size;
   if(cards.size)$('note').textContent=visible?'':'No title matches.';

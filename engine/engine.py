@@ -248,7 +248,7 @@ def episode_count(ti):
     return sum(1 for x in sizes if x >= max(sizes) * 0.3) if sizes else 0
 
 
-def status_of(ih, h, meta, files):
+def status_of(h, meta, files):
     s = h.status()
     ti = h.torrent_file()
     progress = h.file_progress()
@@ -583,7 +583,7 @@ class Handler(BaseHTTPRequestHandler):
         parts = [urllib.parse.unquote(x) for x in u.path.split('/') if x]
         if u.path == '/status':
             with tors_lock:
-                out = {ih: status_of(ih, h, metas[ih], [t for k, t in tors.items() if k.startswith(ih + ':')])
+                out = {ih: status_of(h, metas[ih], [t for k, t in tors.items() if k.startswith(ih + ':')])
                        for ih, h in handles.items()}
             return self.send_json(out)
         if u.path == '/settings':

@@ -190,7 +190,9 @@ The result is written to `dist/`.
 
 ## Author
 
-[@tr33k](https://github.com/tr33k)
+<a href="https://github.com/tr33k">
+  <img src="https://contrib.rocks/image?repo=tr33k/Leechio" alt="tr33k" title="tr33k">
+</a>
 
 ## License
 

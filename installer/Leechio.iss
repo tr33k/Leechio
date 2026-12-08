@@ -1,6 +1,6 @@
 ; Builds the Windows installer. Run installer\build.ps1 rather than compiling this by hand.
 #define AppName "Leechio"
-#define AppVer "0.1.3"
+#define AppVer "0.1.4"
 
 [Setup]
 AppId={{7C1F4B2E-5A3D-4E8B-9F61-2D0B7A4C8E13}

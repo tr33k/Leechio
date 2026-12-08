@@ -4,9 +4,11 @@
 // Movies:   TorrentLeech's own IMDb index (exact), plus name searches for releases nobody tagged.
 // Episodes: single-episode releases and season packs / boxsets; the .torrent of each candidate is
 //           opened to confirm it really contains the episode.
+// Anime:    Kitsu ids, looked up by TorrentLeech's AniList tag and by name (see anime.js).
 // Play links point back at this addon and never contain the tracker passkey.
 const tl = require('./torrentleech');
 const { lookupTitle } = require('./metadata');
+const { lookupAnime, sameShow, coversAnimeEpisode, pickAnimeFile } = require('./anime');
 const { pickVideo, pickEpisode } = require('./files');
 const { matchesMovie, coversEpisode, isSingleEpisode, resolution, qualityFlags } = require('./release');
 const { maxResults, movieCategories } = require('./settings');
@@ -67,13 +69,45 @@ async function findEpisodeReleases(cfg, title, imdb) {
   return verified;
 }
 
+async function findAnimeReleases(cfg, anime) {
+  const queries = anime.names.slice(0, 3);
+  if (!anime.movie) {
+    const pad = (n) => String(n).padStart(2, '0');
+    queries.push(`${anime.names[0]} S${pad(anime.season)}E${pad(anime.inSeason)}`, `${anime.names[0]} ${pad(anime.absolute || anime.episode)}`);
+  }
+  const [tagged, ...named] = await Promise.all([
+    anime.anilist ? tl.searchAnime(cfg, anime.anilist).catch(() => []) : [],
+    ...queries.map((q) => tl.search(cfg, q).catch(() => [])),
+  ]);
+
+  const found = new Map();
+  for (const r of tagged || []) found.set(r.fid, r);
+  for (const r of named.flat()) if (r.cat === tl.ANIME && sameShow(r.name, anime.names)) found.set(r.fid, r);
+
+  if (anime.movie) {
+    logCount(anime.names[0], found.size, 'anime releases');
+    return [...found.values()].sort(bySeeders).slice(0, maxResults(cfg));
+  }
+
+  const candidates = [...found.values()].filter((r) => coversAnimeEpisode(r.name, anime))
+    .sort(bySeeders).slice(0, MAX_EPISODE_CANDIDATES);
+  const checked = await Promise.all(candidates.map(async (r) => {
+    const torrent = await tl.getTorrent(cfg, r).catch(() => null);
+    const file = torrent && pickAnimeFile(torrent, anime);
+    return file ? { ...r, torrent, file, pack: torrent.files.length > 1 } : null;
+  }));
+  const verified = checked.filter(Boolean).slice(0, maxResults(cfg));
+  logCount(anime.names[0], verified.length, `releases contain episode ${anime.episode}`);
+  return verified;
+}
+
 async function toStream(release, title, { base, token, cfg }) {
   const torrent = release.torrent || (await fetchIfTop(cfg, release));
   const pieceMiB = torrent ? torrent.pieceLength / 1048576 : ASSUMED_PIECE_MIB;
   const file = release.file
     ? release.file.path.split('/').pop()
     : torrent ? pickVideo(torrent).path.split('/').pop() : `${release.name}.mkv`;
-  const isPack = release.file && !isSingleEpisode(release.name, title.season, title.episode);
+  const isPack = release.pack ?? (release.file && !isSingleEpisode(release.name, title.season, title.episode));
   const category = tl.CATEGORIES[release.cat];
 
   const details = [
@@ -85,7 +119,8 @@ async function toStream(release, title, { base, token, cfg }) {
     release.freeleech && '🆓',
   ].filter(Boolean).join('  ');
 
-  const query = title.season ? `?s=${title.season}&e=${title.episode}` : '';
+  // Anime numbering cannot be rebuilt from a season and episode, so its link names the file itself.
+  const query = title.anime ? (release.file ? `?f=${release.file.idx}` : '') : title.season ? `?s=${title.season}&e=${title.episode}` : '';
   return {
     name: `Leechio ${resolution(release.name)}`,
     title: [release.name, isPack && `📦 ${file}`, details].filter(Boolean).join('\n'),
@@ -100,10 +135,12 @@ const fetchIfTop = (cfg, release) => (release.rank < FETCH_TOP ? tl.getTorrent(c
 
 /** @returns the `streams` array of a Stremio stream response */
 async function buildStreams({ cfg, type, id, base, token }) {
-  const title = await lookupTitle(type, id);
+  const isAnime = id.startsWith('kitsu:');
+  const title = isAnime ? { ...(await lookupAnime(type, id)), anime: true } : await lookupTitle(type, id);
   const imdb = id.split(':')[0];
 
-  const releases = type === 'movie' ? await findMovieReleases(cfg, title, imdb) : await findEpisodeReleases(cfg, title, imdb);
+  const releases = isAnime ? await findAnimeReleases(cfg, title)
+    : type === 'movie' ? await findMovieReleases(cfg, title, imdb) : await findEpisodeReleases(cfg, title, imdb);
   releases.forEach((r, i) => (r.rank = i));
 
   const streams = await Promise.all(releases.map((r) => toStream(r, title, { base, token, cfg })));

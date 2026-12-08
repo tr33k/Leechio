@@ -1,6 +1,6 @@
 {
   "name": "leechio",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "MIT",
   "private": true,
   "description": "Stremio addon that streams from your own TorrentLeech account",

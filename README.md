@@ -48,6 +48,7 @@ npm start         # http://127.0.0.1:7000/configure
 - **2FA:** if two-factor login is turned on, use the **Cookies** tab. Log in on torrentleech.org, open your browser's developer tools, and copy the `tluid` and `tlpass` cookies. The cookies stop working if you log out of the site.
 - **Movie categories:** choose which TorrentLeech categories to search. Cam and telesync are listed but not ticked by default. Each stream shows the category it came from.
 - **Foreign:** TorrentLeech keeps non-English titles in a separate section. Leechio has separate switches for foreign movies and foreign series.
+- **Anime:** titles from the Kitsu catalogue work too. TorrentLeech files anime in its own category and tags it with AniList ids, and Leechio searches by that id and by name.
 - **TV shows:** many releases on the tracker are season packs. The addon opens each candidate's file list, keeps the ones that contain your episode, and plays that file.
 - **Start with my computer:** a switch on the settings page, off by default.
 - **Downloads:** `http://127.0.0.1:7000/status` shows what is downloading right now.
@@ -65,7 +66,7 @@ Stremio ──► addon (Node.js, port 7000) ──► TorrentLeech   search, .t
 - The **addon** answers Stremio's stream requests. It finds releases, builds the list, and proxies the video from the engine.
 - The **engine** is the only process that sees the tracker URL with your passkey. It downloads only the video file you play. While you watch, the pieces the player needs next get download deadlines, and seeking moves those deadlines. The engine reads ahead only up to a set limit. Closing the player stops the download, and the data already downloaded stays on disk.
 - To start sooner after you press play or seek, the engine passes on the first few megabytes as they arrive, before their piece has been checked. A bad block from a peer could cause a brief glitch there; the piece is still checked and fetched again for the copy on disk. Set `ENGINE_PARTIAL=0` to play only checked data.
-- Titles are looked up through Cinemeta, which receives only the IMDb id.
+- Titles are looked up through Cinemeta, which receives only the IMDb id. Anime from Kitsu is looked up through Kitsu and its Stremio addon, which receive only the Kitsu id.
 
 ## Privacy and security
 

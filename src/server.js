@@ -32,8 +32,8 @@ const manifest = (configured) => ({
   name: 'Leechio',
   description: 'TorrentLeech addon for Stremio',
   resources: ['stream'],
-  types: ['movie', 'series'],
-  idPrefixes: ['tt'],
+  types: ['movie', 'series', 'anime'],
+  idPrefixes: ['tt', 'kitsu'],
   catalogs: [],
   behaviorHints: { configurable: true, configurationRequired: !configured },
 });
@@ -90,7 +90,8 @@ function createServer({ store }) {
       torrent = await tl.getTorrent(cfg, release);
     }
     const q = new URLSearchParams(req.url.split('?')[1] || '');
-    const file = (q.get('s') && pickEpisode(torrent, +q.get('s'), +q.get('e'))) || pickVideo(torrent);
+    const file = (q.get('f') && torrent.files.find((f) => f.idx === +q.get('f')))
+      || (q.get('s') && pickEpisode(torrent, +q.get('s'), +q.get('e'))) || pickVideo(torrent);
     return engine.proxyPlay(req, res, torrent, file);
   }
 

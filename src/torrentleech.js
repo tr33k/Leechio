@@ -7,6 +7,7 @@
 //   login       POST /user/account/login/                      -> tluid / tlpass cookies
 //   search      GET  /torrents/browse/list/query/<text>/...     -> JSON list
 //   by IMDb id  GET  /torrents/browse/list/imdbID/<id>/...      -> JSON list, 35 rows per page
+//   by AniList  GET  /torrents/browse/list/animeID/<id>/...     -> the same, for anime
 //   .torrent    GET  /rss/download/<fid>/<rss key>/<file name>
 const { parseTorrent } = require('./torrent');
 const { log } = require('./log');
@@ -18,11 +19,12 @@ const SESSION_TTL_MS = 6 * 3600e3;
 /** Category id -> label. */
 const CATEGORIES = {
   8: 'Cam', 9: 'TS/TC', 11: 'DVDRip/Screener', 12: 'DVD-R', 13: 'Bluray', 14: 'BlurayRip', 15: 'Boxsets',
-  29: 'Documentaries', 37: 'WEBRip', 43: 'HDRip', 47: '4K',
+  29: 'Documentaries', 34: 'Anime', 37: 'WEBRip', 43: 'HDRip', 47: '4K',
   36: 'Foreign', 44: 'Foreign TV',
 };
 const FOREIGN_MOVIES = 36;
 const FOREIGN_TV = 44;
+const ANIME = 34;
 
 const sessions = new Map();     // username -> { cookie, at }
 const torrentCache = new Map(); // fid -> parsed .torrent
@@ -98,11 +100,18 @@ async function search(cfg, query) {
  * Search by IMDb id (exact, no title guessing). `categories` limits the result, [] means all.
  * The site answers one page of about 35 rows at a time, so this walks the pages.
  */
-async function searchImdb(cfg, imdb, categories = [], maxPages = 6) {
+function searchImdb(cfg, imdb, categories = [], maxPages = 6) {
   const cats = categories.length ? `/categories/${categories.join(',')}` : '';
+  return searchPages(cfg, `imdbID/${imdb}${cats}`, maxPages);
+}
+
+/** Search by AniList id, which is how TorrentLeech tags anime. */
+const searchAnime = (cfg, anilist, maxPages = 4) => searchPages(cfg, `animeID/${anilist}`, maxPages);
+
+async function searchPages(cfg, path, maxPages) {
   const all = new Map();
   for (let page = 1; page <= maxPages; page++) {
-    const rows = await listPath(cfg, `imdbID/${imdb}${cats}/orderby/seeders/order/desc${page > 1 ? `/page/${page}` : ''}`);
+    const rows = await listPath(cfg, `${path}/orderby/seeders/order/desc${page > 1 ? `/page/${page}` : ''}`);
     if (!rows) return page === 1 ? null : [...all.values()];
     const before = all.size;
     for (const r of rows) all.set(r.fid, r);
@@ -128,6 +137,6 @@ const cachedTorrent = (fid) => torrentCache.get(Number(fid)) || torrentCache.get
 const cachedRelease = (fid) => releaseCache.get(String(fid));
 
 module.exports = {
-  CATEGORIES, FOREIGN_MOVIES, FOREIGN_TV,
-  search, searchImdb, getTorrent, cachedTorrent, cachedRelease,
+  CATEGORIES, FOREIGN_MOVIES, FOREIGN_TV, ANIME,
+  search, searchImdb, searchAnime, getTorrent, cachedTorrent, cachedRelease,
 };

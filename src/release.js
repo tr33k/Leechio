@@ -2,7 +2,7 @@
 // Reading release names: does a name match a movie or an episode, and what quality is it.
 
 /** Lower-case, punctuation-free form used for comparing titles. */
-const normalise = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const normalise = (s) => s.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 /**
  * Does a release name look like this movie? The title must appear in the name, and any year in the

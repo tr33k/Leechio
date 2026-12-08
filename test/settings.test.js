@@ -18,11 +18,11 @@ test('the Foreign section is not a movie category', () => {
   assert.deepEqual(movieCategoryIds([14, 36, 44, 999, '47']), [14, 47]);
 });
 
-test('movie categories: defaults, choices and the Foreign switch', () => {
-  assert.deepEqual(movieCategories({}), [...DEFAULT_MOVIE_CATEGORIES, 36]);
-  assert.deepEqual(movieCategories({ movieCats: [14] }), [14, 36]);
-  assert.deepEqual(movieCategories({ movieCats: [14], foreignMovies: false }), [14]);
-  assert.deepEqual(movieCategories({ movieCats: [] }), [...DEFAULT_MOVIE_CATEGORIES, 36], 'empty means default');
+test('movie categories: defaults, choices and the Foreign switch, always with anime', () => {
+  assert.deepEqual(movieCategories({}), [...DEFAULT_MOVIE_CATEGORIES, 34, 36]);
+  assert.deepEqual(movieCategories({ movieCats: [14] }), [14, 34, 36]);
+  assert.deepEqual(movieCategories({ movieCats: [14], foreignMovies: false }), [14, 34]);
+  assert.deepEqual(movieCategories({ movieCats: [] }), [...DEFAULT_MOVIE_CATEGORIES, 34, 36], 'empty means default');
 });
 
 test('maxResults treats the old default of 8 as unset', () => {

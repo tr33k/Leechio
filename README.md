@@ -190,8 +190,6 @@ The result is written to `dist/`.
 
 ## Author
 
-Not into coding but still want to help? Join the [Discussions](../../discussions) and check the [wiki](../../wiki) for more information.
-
 [![author](https://img.shields.io/badge/author-tr33k-blue?style=for-the-badge&logo=github)](https://github.com/tr33k)
 ## License
 
